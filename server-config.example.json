@@ -22,7 +22,19 @@
     "maxWaitSeconds": 25,
     "blockedWords": []
   },
+  "auth": {
+    "authenticator": "device-token",
+    "tokenLifetimeSeconds": 0,
+    "issuePerMinute": 10
+  },
+  "saves": {
+    "enabled": false,
+    "maxSlotBytes": 262144,
+    "maxSlotsPerPlayer": 16,
+    "writesPerMinute": 60
+  },
   "service": {
+    "dataFolder": "data",
     "httpPort": 8080,
     "relayPort": 7778,
     "relayPublicHost": "127.0.0.1",

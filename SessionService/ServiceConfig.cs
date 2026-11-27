@@ -29,6 +29,34 @@ public sealed class ServiceSection
     public int RelayPacketsPerSecond { get; set; } = 200;
     public int RelayBurstPackets { get; set; } = 60;
     public List<PoolEntry> AllocationPool { get; set; } = new();
+    /// <summary>Folder for persistent service data (device token hashes, save slots). Nothing is created in it until a feature that stores data is used. Mount it as a volume in Docker.</summary>
+    public string DataFolder { get; set; } = "data";
+}
+
+/// <summary>
+/// Identity (section "auth"). "off" (default) means no identity routes and no saves. "device-token" is the reference authenticator (no account, a random
+/// token per device; the server keeps only its hash). Any other value is the StableId of an IAuthenticator that your own installer registered.
+/// </summary>
+public sealed class AuthSection
+{
+    public string Authenticator { get; set; } = "off";
+    /// <summary>Lifetime of a device token in seconds; 0 = never expires (device-token only).</summary>
+    public double TokenLifetimeSeconds { get; set; }
+    /// <summary>Upper limit for POST /devices per client address and minute (device-token only).</summary>
+    public int IssuePerMinute { get; set; } = 10;
+
+    public bool Enabled => !string.IsNullOrWhiteSpace(Authenticator) && !string.Equals(Authenticator.Trim(), "off", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Optional online save slots (section "saves"). Off by default: a disabled service answers 404 save.disabled, keeps no state and creates no files. Needs "auth".</summary>
+public sealed class SavesSection
+{
+    public bool Enabled { get; set; }
+    /// <summary>Largest payload of one slot in bytes (UTF-8).</summary>
+    public int MaxSlotBytes { get; set; } = 262144;
+    public int MaxSlotsPerPlayer { get; set; } = 16;
+    /// <summary>Writes (PUT) per player and minute.</summary>
+    public int WritesPerMinute { get; set; } = 60;
 }
 
 /// <summary>Optional lobby chat (section "chat"). Off by default: a disabled chat answers 404 chat.disabled and keeps no state.</summary>
@@ -64,6 +92,8 @@ public sealed class ServiceConfig
     public string AuthMode { get; set; } = "off";
     public ServiceSection Service { get; set; } = new();
     public ChatSection Chat { get; set; } = new();
+    public AuthSection Auth { get; set; } = new();
+    public SavesSection Saves { get; set; } = new();
 
     public uint ProductHash => ProductIds.Hash(ProductId);
 
@@ -104,6 +134,25 @@ public sealed class ServiceConfig
         if (c.MaxWaitSeconds < 0 || c.MaxWaitSeconds > 120) errors.Add("chat.maxWaitSeconds must be between 0 and 120.");
         foreach (var id in c.QuickMessages.Keys)
             if (!Curitor.Core.Abstractions.StableId.IsValid(id)) errors.Add("chat.quickMessages key '" + id + "' is not a valid id. Use lowercase letters, digits, '.', '_' or '-', starting with a letter.");
+        var a = Auth ?? new AuthSection();
+        var sv = Saves ?? new SavesSection();
+        if (a.Enabled)
+        {
+            var identity = new Curitor.Identity.IdentitySettings(tokenLifetimeSeconds: a.TokenLifetimeSeconds).Validate();
+            if (identity.IsFailure) errors.Add("auth.tokenLifetimeSeconds must be 0 (never expires) up to 315360000.");
+            if (a.IssuePerMinute < 1) errors.Add("auth.issuePerMinute must be positive.");
+            string id = a.Authenticator.Trim();
+            if (!Curitor.Core.Abstractions.StableId.IsValid(id) && !string.Equals(id, "device-token", StringComparison.OrdinalIgnoreCase))
+                errors.Add("auth.authenticator '" + a.Authenticator + "' must be \"off\", \"device-token\" or the StableId of your own authenticator.");
+        }
+        if (sv.Enabled)
+        {
+            if (!a.Enabled) errors.Add("saves.enabled needs an identity: set auth.authenticator to \"device-token\" (reference) or the id of your own authenticator.");
+            if (sv.MaxSlotBytes < 16 || sv.MaxSlotBytes > 16 * 1024 * 1024) errors.Add("saves.maxSlotBytes must be between 16 and 16777216.");
+            if (sv.MaxSlotsPerPlayer < 1 || sv.MaxSlotsPerPlayer > 1000) errors.Add("saves.maxSlotsPerPlayer must be between 1 and 1000.");
+            if (sv.WritesPerMinute < 1) errors.Add("saves.writesPerMinute must be positive.");
+        }
+        if ((a.Enabled || sv.Enabled) && string.IsNullOrWhiteSpace(s.DataFolder)) errors.Add("service.dataFolder is empty. Set a folder (in Docker, the mounted volume, for example /app/data).");
         return errors;
     }
 }

@@ -1,6 +1,7 @@
-> **Multiplayer server for the Curitor multiplayer module** (version 0.1.0). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+> **Multiplayer server for the Curitor multiplayer module** (version 0.2.0). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
+> **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
 > Licensed under the MIT License (see `LICENSE`).
 # Multiplayer Server Skeleton
 
@@ -141,6 +142,61 @@ The identity is the lobby ticket (`sessionId` and `relayToken`); no account is n
 **Privacy.** Messages live only in the memory of the service (ring buffer per room) and disappear when the lobby closes or the service stops; nothing is written to disk. A report writes the reported message, the reporter's seat and the reason to the server log; you decide how long logs are kept and whether to act on them. Tell your players what you log.
 
 The rules (length, rate limit, filter, duplicates, buffer) are the chat module's own `LocalChat`, compiled into the service from `Protocol/Chat`, so the offline adapter and the server follow the same rules.
+
+## 3b Identity and online saves (optional, off by default)
+
+Two optional features share the same process and HTTP port: **identity** (who is calling?) and **save slots** (opaque, versioned documents per player, for the save store of your game). Both are off until you switch them on; while off, the routes answer `404` with a hint, no state is kept and **no file is created**.
+
+```
+"auth":  { "authenticator": "device-token", "tokenLifetimeSeconds": 0, "issuePerMinute": 10 },
+"saves": { "enabled": true, "maxSlotBytes": 262144, "maxSlotsPerPlayer": 16, "writesPerMinute": 60 },
+"service": { "dataFolder": "data" }
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `auth.authenticator` | `off` | `off`, `device-token` (reference, below) or the StableId of your own authenticator (see "Connect your own auth system") |
+| `auth.tokenLifetimeSeconds` | `0` | Lifetime of a device token; `0` = never expires. An expired token answers `auth.expired` |
+| `auth.issuePerMinute` | `10` | Upper limit for `POST /devices` per client address and minute |
+| `saves.enabled` | `false` | Master switch (also `CURITOR_saves__enabled=true`). Needs `auth.authenticator` |
+| `saves.maxSlotBytes` | `262144` | Largest payload of one slot (UTF-8 bytes) |
+| `saves.maxSlotsPerPlayer` | `16` | Slots one player may hold |
+| `saves.writesPerMinute` | `60` | Writes (`PUT`) per player and minute |
+| `service.dataFolder` | `data` | Where device hashes and save slots live. In Docker it is `/app/data`, a named volume in `docker-compose.yml` (back it up) |
+
+| Call | Purpose |
+| --- | --- |
+| `POST /devices` | Reference authenticator only: creates a device and returns `{ playerId, scheme, token }` **once** (status 201, `Cache-Control: no-store`). Rate limited |
+| `DELETE /devices/me` | Header `Authorization: Bearer <token>`. Removes **all saves of the player and the device**; the token stops working at once. `204` |
+| `GET /saves` | Your slots with `revision`, `schemaVersion`, `savedAtUnixMs`, `bytes` |
+| `GET /saves/{slot}` | `{ slot, revision, schemaVersion, payload, savedAtUnixMs }` and an `ETag` with the revision, or `404 save.notFound` |
+| `PUT /saves/{slot}` | Body `{ "schemaVersion": 1, "payload": "<text>", "savedAtUnixMs": 0 }` with header `If-Match: <revision>`. No `If-Match` (or `0`) means "create, must not exist yet". A different revision answers `409 save.conflict` and changes nothing: read, merge, retry. Returns the new `revision` |
+| `DELETE /saves/{slot}` | Removes the slot (`204`, also when it did not exist) |
+
+All save calls carry `Authorization: Bearer <token>` (never in a URL). The service works on the player id the authenticator returns, never on the token, so one player can never read another player's slots. The payload is opaque: the server checks the envelope (shape, size, slot name) and never looks into it. Slot names are lowercase letters, digits, `.`, `_`, `-` (up to 64, start with a letter, no `..`), so a name is never a path.
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `auth.missing`, `auth.invalid`, `auth.expired` | 401 | no, unknown/wrong (identical answer) or expired credential |
+| `auth.unavailable` | 503 | identity store failed, retry later |
+| `auth.disabled`, `save.disabled` | 404 | feature is off; the message names the setting |
+| `auth.rate`, `save.rate` | 429 | too many devices or writes |
+| `save.notFound` | 404 | slot never written |
+| `save.conflict` | 409 | `If-Match` does not match the slot's revision |
+| `save.too_large` | 413 | payload above `saves.maxSlotBytes` |
+| `save.limit` | 422 | new slot beyond `saves.maxSlotsPerPlayer` |
+| `save.slot.invalid`, `save.payload.invalid`, `save.revision.invalid` | 400 | slot name, envelope or `If-Match` malformed |
+| `save.io`, `save.corrupt.*` | 503, 500 | storage failed or a stored slot is damaged (delete the slot to recover) |
+
+`/metrics` adds `savesWritten`, `savesRejected` (every refused write: conflict, size, limit, rate, malformed) and `devicesIssued`.
+
+**Privacy.** What is stored: for every device a random player id (`dev-...`), the **SHA-256 hash of its token** (never the token), and the issue and expiry time; for every slot the payload your game wrote, its schema version, a revision counter and the write time. No name, e-mail, address or IP address is stored (the client address is only held in memory for the rate limit). Deleting: `DELETE /devices/me` removes the device and all its saves in one call; `DELETE /saves/{slot}` removes one slot. Data lives in the data folder only (`devices.json`, `saves/<hash of player id>/s_<slot>.json`), so you can back it up or wipe it yourself. **Token loss:** the token exists only on the player's device. If it is lost (new phone, cleared app data) nobody, including you, can get the player's saves back: the identity is gone. Say so in your privacy text, or connect an auth system with real accounts. Payloads can contain whatever your game writes, so keep personal data out of them or tell your players.
+
+The device store is a single JSON file rewritten on every change and the save backend is one directory per player on one disk: right for one service instance and a few thousand players. For more, implement `IDeviceTokenStore` and `ISaveBackend` (both are extension points) and pass them to `ServiceHost.StartAsync`.
+
+### Connect your own auth system
+
+You do not have to use device tokens. The server asks one interface, `IAuthenticator` (`Protocol/Identity`), who is calling and gets a stable player id or an error code (`auth.missing`, `auth.invalid`, `auth.expired`). Write your own (OIDC/JWT validation, a platform ticket, an account database, or just trust a gateway header), register it with an `IModuleInstaller`, pass the installer to `ServiceHost.StartAsync(config, installers: new[] { new MyAuthInstaller() })` and set `"auth": { "authenticator": "<your StableId>" }`. Everything else (saves, rate limits, deletion of saves) keeps working on the player id you return; `POST /devices` then answers `404` because your system issues the credentials. The client side is the matching `IIdentityProvider` of the identity module. Full guide: the identity module documentation, section "Connect your own auth system".
 
 ## 4 The relay
 

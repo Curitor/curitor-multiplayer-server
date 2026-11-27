@@ -21,6 +21,14 @@ public sealed class ServiceMetrics
     public void ChatMessageRejected() => Interlocked.Increment(ref _chatRejected);
     public void ChatReported() => Interlocked.Increment(ref _chatReports);
 
+    private long _savesWritten, _savesRejected, _devicesIssued;
+    public long SavesWritten => Interlocked.Read(ref _savesWritten);
+    public long SavesRejected => Interlocked.Read(ref _savesRejected);
+    public long DevicesIssued => Interlocked.Read(ref _devicesIssued);
+    public void SaveWritten() => Interlocked.Increment(ref _savesWritten);
+    public void SaveRejected() => Interlocked.Increment(ref _savesRejected);
+    public void DeviceIssued() => Interlocked.Increment(ref _devicesIssued);
+
     public void Forwarded(int bytes) { Interlocked.Increment(ref _relayForwarded); Interlocked.Add(ref _relayBytes, bytes); }
     public void Oversize() => Interlocked.Increment(ref _droppedOversize);
     public void RateLimited() => Interlocked.Increment(ref _droppedRateLimited);

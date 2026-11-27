@@ -9,6 +9,10 @@ RUN dotnet publish "SessionService/SessionService.csproj" -c Release -o /out
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /out/ /app/
+# Persistent data (device token hashes, save slots): mount a volume here. Owned by the non-root user so a fresh volume is writable.
+RUN mkdir -p /app/data && chown app /app/data
+ENV CURITOR_service__dataFolder=/app/data
+VOLUME ["/app/data"]
 
 # Settings come from /app/server-config.json (mounted) and CURITOR_ environment variables. No secrets in the image.
 ENV CURITOR_CONFIG=/app/server-config.json \

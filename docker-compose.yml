@@ -10,6 +10,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./server-config.json:/app/server-config.json:ro
+      # Persistent data (device token hashes, save slots). Back this volume up if you switch saves on.
+      - curitor-data:/app/data
     environment:
       # Address clients use to reach the relay. Use your public host name on a VPS.
       CURITOR_service__relayPublicHost: "127.0.0.1"
@@ -34,3 +36,6 @@ services:
       - ./logs:/srv/game/logs
     depends_on:
       - session-service
+
+volumes:
+  curitor-data:
