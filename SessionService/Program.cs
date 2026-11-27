@@ -1,0 +1,37 @@
+using Curitor.SessionService;
+
+// Usage: Curitor.SessionService [path/to/server-config.json]
+// The path may also come from CURITOR_CONFIG. Every key can be overridden with CURITOR_<key> environment variables
+// (nested keys use a double underscore, e.g. CURITOR_service__httpPort).
+// "--healthcheck" asks a running instance on this machine for /health and exits 0 (healthy) or 1; the container image uses it.
+bool healthcheck = args.Contains("--healthcheck");
+string path = args.FirstOrDefault(a => !a.StartsWith("--")) ?? Environment.GetEnvironmentVariable("CURITOR_CONFIG") ?? "server-config.json";
+if (!File.Exists(path) && !healthcheck)
+    Console.Error.WriteLine("No config file at '" + path + "'; starting with defaults and environment overrides. Copy server-config.example.json to server-config.json to set your product.");
+
+var config = ServiceConfig.Load(path);
+
+if (healthcheck)
+{
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        var response = await http.GetAsync("http://127.0.0.1:" + config.Service.HttpPort + "/health");
+        return response.IsSuccessStatusCode ? 0 : 1;
+    }
+    catch (Exception) { return 1; }
+}
+
+var errors = config.Validate();
+if (errors.Count > 0)
+{
+    foreach (var e in errors) Console.Error.WriteLine("Config error: " + e);
+    return 2;
+}
+
+await using var service = await ServiceHost.StartAsync(config);
+var stop = new TaskCompletionSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.TrySetResult(); };
+AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.TrySetResult();
+await stop.Task;
+return 0;

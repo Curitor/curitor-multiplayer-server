@@ -1,0 +1,41 @@
+{
+  "productId": "my-product",
+  "catalogHash": "0000000000000000",
+  "tickRate": 30,
+  "maxPlayers": 4,
+  "regionLabel": "eu-central",
+  "joinCodePolicy": "required",
+  "authMode": "off",
+  "server": {
+    "snapshotEveryTicks": 1,
+    "idleTimeoutSeconds": 15,
+    "reconnectWindowSeconds": 10,
+    "maxViolations": 100,
+    "sessionId": 0
+  },
+  "chat": {
+    "enabled": false,
+    "maxLength": 200,
+    "messagesPerSecond": 1.0,
+    "burst": 5,
+    "bufferSize": 200,
+    "maxWaitSeconds": 25,
+    "blockedWords": []
+  },
+  "service": {
+    "httpPort": 8080,
+    "relayPort": 7778,
+    "relayPublicHost": "127.0.0.1",
+    "protocolVersion": 1,
+    "minProtocolVersion": 1,
+    "joinCodeLength": 6,
+    "lobbyTtlSeconds": 1800,
+    "maxLobbies": 1000,
+    "relayMaxPacketBytes": 1200,
+    "relayPacketsPerSecond": 200,
+    "relayBurstPackets": 60,
+    "allocationPool": [
+      { "host": "game-server", "port": 7777 }
+    ]
+  }
+}

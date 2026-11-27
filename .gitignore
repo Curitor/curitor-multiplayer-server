@@ -1,0 +1,5 @@
+bin/
+obj/
+build/
+logs/
+server-config.json

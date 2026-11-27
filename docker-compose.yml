@@ -1,0 +1,36 @@
+# Local stack: session service + relay + one dedicated game server.
+# Start: copy server-config.example.json to server-config.json, put the Unity Linux server build into ./build, then
+#   docker compose up --build
+services:
+  session-service:
+    build:
+      context: .
+      dockerfile: SessionService/Dockerfile
+    image: ${CURITOR_IMAGE_PREFIX:-curitor}-session-service:latest
+    restart: unless-stopped
+    volumes:
+      - ./server-config.json:/app/server-config.json:ro
+    environment:
+      # Address clients use to reach the relay. Use your public host name on a VPS.
+      CURITOR_service__relayPublicHost: "127.0.0.1"
+      CURITOR_service__httpPort: "8080"
+      CURITOR_service__relayPort: "${CURITOR_RELAY_PORT:-7778}"
+    ports:
+      - "${CURITOR_HTTP_PORT:-8080}:8080/tcp"   # HTTP API: /health, /lobbies, /allocations, /metrics
+      - "${CURITOR_RELAY_PORT:-7778}:${CURITOR_RELAY_PORT:-7778}/udp"   # relay
+
+  game-server:
+    # Image from the Unity Linux Dedicated Server build placed in ./build (see README).
+    build: .
+    image: ${CURITOR_IMAGE_PREFIX:-curitor}-game-server:latest
+    restart: unless-stopped
+    environment:
+      GAME_PORT: "${CURITOR_GAME_PORT:-7777}"
+      # Diagnostics mode (game-neutral ping intent and synthetic snapshots for network checks). Off unless you start the stack with CURITOR_DIAGNOSTICS=1.
+      CURITOR_DIAGNOSTICS: "${CURITOR_DIAGNOSTICS:-}"
+    ports:
+      - "${CURITOR_GAME_PORT:-7777}:${CURITOR_GAME_PORT:-7777}/udp"
+    volumes:
+      - ./logs:/srv/game/logs
+    depends_on:
+      - session-service
