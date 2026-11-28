@@ -1,4 +1,4 @@
-> **Multiplayer server for the Curitor multiplayer module** (version 0.2.1). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+> **Multiplayer server for the Curitor multiplayer module** (version 0.2.2). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
 > **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
@@ -24,6 +24,7 @@ The skeleton contains no game code. Your product customises it only through data
 | `Dockerfile` | Game server image (Unity Linux server build) |
 | `smoke/smoke.ps1` | End-to-end check of the running stack |
 | `smoke/e2e.ps1` | Starts the stack in diagnostics mode and runs the Unity client against it (section 9) |
+| `ai/`, `.claude/skills/` | Facts file and check tool for the AI helper skill that guides your coding agent through starting the server (section 10) |
 | `SessionService/Dockerfile` | Session service image |
 | `server-config.example.json` | All settings as data. **Copy it to `server-config.json` first**: the `Dockerfile` copies `server-config.json` into the image and the build fails without it |
 
@@ -266,3 +267,13 @@ The script starts the stack with `CURITOR_DIAGNOSTICS=1`, runs `smoke.ps1`, star
 Settings of the test (environment variables): `CURITOR_E2E_URL` (default `http://127.0.0.1:8080`), `CURITOR_E2E_PRODUCT` and `CURITOR_E2E_CATALOG` (as in `server-config.json`), `CURITOR_E2E_ENTITIES` (as configured on the server), `CURITOR_E2E_SECONDS` (measuring time, default 10), `CURITOR_E2E_HOSTMAP` (the allocation names the game server by its container host name `game-server`; a local run maps it to `127.0.0.1`, for a remote host use `game-server=<public name>`).
 
 Leave the diagnostics mode off in production. It adds no game rules, but it answers pings and sends synthetic data to every client that passes the handshake.
+
+
+## 10 AI helper skill (optional)
+
+This repository ships with an AI helper skill, `curitor-server-start`, that guides your coding agent (for example Claude Code) through starting the local server and checking it: it looks at what is already on your machine (Docker, .NET, free ports, an existing clone and its version), tells you its plan and asks once before it downloads, builds or starts anything, and calls the job done only when `/health` answers and the smoke test passes. It does not replace this README; it follows the same steps.
+
+- The skill sits in `.claude/skills/curitor-server-start/` and is the same file the Unity package installs into your project (module `com.curitor.agents`), so you have one copy per project.
+- The skill reads its values (ports, variable names, health path, smoke test, port block per product) from `ai/server.json` and does not hard-code them. `ai/server-check.ps1` answers its read-only questions as one JSON object (`powershell -NoProfile -File ai/server-check.ps1`, or `pwsh` on macOS and Linux); it changes nothing.
+- Your own notes for the skill go into `LOCAL.md` next to its `SKILL.md`; updates never touch that file. Use your own prefix for your own skills (`curitor-` is reserved).
+- Operating, updates, firewall and costs beyond a local test remain yours.

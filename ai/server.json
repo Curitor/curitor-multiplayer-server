@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "_comment": "Facts for the agent skill curitor-server-start (docs/ai-ready-konzept.md). The skill reads this file and writes none of these values itself. Values describe server 0.2.x; the server repository carries the same file at ai/server.json.",
+  "skill": "curitor-server-start",
+  "server": {
+    "repository": "https://github.com/Curitor/curitor-multiplayer-server",
+    "license": "MIT",
+    "versionFile": "VERSION",
+    "tagPrefix": "v",
+    "tagEqualsPackageVersion": true,
+    "markerFolder": "SessionService",
+    "configFile": "server-config.json",
+    "configTemplate": "server-config.example.json",
+    "configProductKey": "productId",
+    "configCatalogKey": "catalogHash",
+    "composeFile": "docker-compose.yml",
+    "composeOverride": "docker-compose.override.yml",
+    "composeProjectPerProduct": true,
+    "services": { "start": "session-service", "gameServer": "game-server" }
+  },
+  "requires": {
+    "docker": { "daemon": true, "compose": "v2" },
+    "dotnet": { "sdkMajor": 8, "note": "only for running without Docker" }
+  },
+  "ports": {
+    "http": { "variable": "CURITOR_HTTP_PORT", "default": 8080, "protocol": "tcp", "serves": "HTTP API: /health, /lobbies, /allocations, /metrics" },
+    "relay": { "variable": "CURITOR_RELAY_PORT", "default": 7778, "protocol": "udp", "serves": "UDP relay" },
+    "game": { "variable": "CURITOR_GAME_PORT", "default": 7777, "protocol": "udp", "serves": "dedicated game server" }
+  },
+  "productPorts": {
+    "_comment": "The only source for port blocks per product (a convention, not computed). A product that is not listed gets the next free block (+10 on each port); check that the ports are free first. Ids are matched case-insensitively. The server stack of hordesurvival is not proven against the server yet.",
+    "entries": [
+      { "productId": "hextowerdefense", "http": 8080, "relay": 7778, "game": 7777, "provenAgainstServer": true },
+      { "productId": "hordesurvival", "http": 8090, "relay": 7788, "game": 7787, "provenAgainstServer": false }
+    ]
+  },
+  "environment": {
+    "imagePrefix": { "variable": "CURITOR_IMAGE_PREFIX", "default": "curitor", "note": "set it when other Curitor server images exist, so :latest is not shared" },
+    "relayPublicHost": { "variable": "CURITOR_service__relayPublicHost", "default": "127.0.0.1", "note": "ask for it only when the user tests on other devices (phones in the same Wi-Fi): the LAN address of this computer; the firewall must allow the ports above" },
+    "anyConfigKey": "CURITOR_<key>, nested keys joined with __",
+    "secrets": [
+      { "variable": "CURITOR_EXAMPLE_SECRETS", "rule": "contains secrets: never print it, never write it into files or reports" }
+    ]
+  },
+  "health": { "path": "/health", "okStatus": 200, "waitSeconds": 120 },
+  "checks": {
+    "tool": "ai/server-check.ps1",
+    "runWith": "powershell -NoProfile -File <path> (Windows PowerShell 5.1) or pwsh -NoProfile -File <path> (PowerShell 7 on Windows, macOS, Linux); without PowerShell run the read-only commands of the skill by hand",
+    "output": "one JSON object on stdout, schema 1; every question is read only",
+    "smoke": {
+      "script": "smoke/smoke.ps1",
+      "needs": "PowerShell",
+      "parameters": ["ProductId", "CatalogHash", "Containers", "ComposeProject", "BaseUrl", "RelayPort", "SkipContainers"],
+      "withoutPowerShell": "POST /lobbies with a matching handshake must succeed; the same call with a wrong catalogHash must be refused with a reason (repository README, section 3)"
+    }
+  },
+  "gameServer": {
+    "optional": true,
+    "buildMenu": "Curitor > Multiplayer > Build Dedicated Server (Linux)",
+    "buildFolder": "Server~/build",
+    "executable": "Server.x86_64",
+    "unityModule": "Linux Dedicated Server Build Support"
+  },
+  "done": "GET <health path> answers 200 and the smoke test (or the manual lobby check) passed"
+}
