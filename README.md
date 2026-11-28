@@ -1,4 +1,4 @@
-> **Multiplayer server for the Curitor multiplayer module** (version 0.2.0). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+> **Multiplayer server for the Curitor multiplayer module** (version 0.2.1). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
 > **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
@@ -194,9 +194,13 @@ All save calls carry `Authorization: Bearer <token>` (never in a URL). The servi
 
 The device store is a single JSON file rewritten on every change and the save backend is one directory per player on one disk: right for one service instance and a few thousand players. For more, implement `IDeviceTokenStore` and `ISaveBackend` (both are extension points) and pass them to `ServiceHost.StartAsync`.
 
+**Client: `HttpSaveStore`.** The game side of these routes is the save store adapter `HttpSaveStore : ISaveStore` (package `com.curitor.onlinesaves`, guide in its documentation): it plugs into the same `SaveService`, settings, progress and run-statistics code as the offline stores, with your HTTP transport and your `IIdentityProvider`. It sends `If-Match`, remembers revisions, wraps documents in the client-side save envelope (counted against `saves.maxSlotBytes`) and maps the codes below to the port's `SaveErrors`. The port contract and the settings, progress and run-statistics contracts run against this service in `Tests/HttpSaveStoreContractTests.cs`.
+
 ### Connect your own auth system
 
 You do not have to use device tokens. The server asks one interface, `IAuthenticator` (`Protocol/Identity`), who is calling and gets a stable player id or an error code (`auth.missing`, `auth.invalid`, `auth.expired`). Write your own (OIDC/JWT validation, a platform ticket, an account database, or just trust a gateway header), register it with an `IModuleInstaller`, pass the installer to `ServiceHost.StartAsync(config, installers: new[] { new MyAuthInstaller() })` and set `"auth": { "authenticator": "<your StableId>" }`. Everything else (saves, rate limits, deletion of saves) keeps working on the player id you return; `POST /devices` then answers `404` because your system issues the credentials. The client side is the matching `IIdentityProvider` of the identity module. Full guide: the identity module documentation, section "Connect your own auth system".
+
+A working example ships in `SessionService/ExampleAuthenticator.cs`: a fixed list of known secrets, one per player. Try it without writing code: set `CURITOR_EXAMPLE_SECRETS="alice=alice-secret;bob=bob-secret"` and `"auth": { "authenticator": "example.auth.secrets" }`, start the stack, and send `Authorization: Bearer alice-secret`; the saves of that request belong to the player `alice`. The client side is any `IIdentityProvider` that returns the secret as its credential. Use the file as the template for your own authenticator; it is not meant for production (the secrets sit in an environment variable).
 
 ## 4 The relay
 
@@ -207,6 +211,8 @@ Open the relay port for **UDP** and the HTTP port for **TCP** in your firewall. 
 ## 5 Migrating from local to your own hosting
 
 The stack is plain containers, so every step is the same stack on a bigger machine.
+
+**Phones in the same Wi-Fi.** Set `CURITOR_service__relayPublicHost` to the LAN address of the computer before `docker compose up` (PowerShell: `$env:CURITOR_service__relayPublicHost = '192.168.0.12'`), allow TCP 8080 and UDP 7778 (and 7777 for the game server) in the firewall, and point the game at `http://<that address>:8080`. The default `127.0.0.1` only works on the same computer, because the lobby hands this address to every client.
 
 **VPS.** Install Docker, copy this folder and your `build`, set `CURITOR_service__relayPublicHost` to the public name or IP, open the ports (TCP 8080 behind a TLS proxy, UDP 7778 and 7777), run `docker compose up -d --build`.
 

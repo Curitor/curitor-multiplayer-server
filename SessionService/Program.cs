@@ -29,7 +29,10 @@ if (errors.Count > 0)
     return 2;
 }
 
-await using var service = await ServiceHost.StartAsync(config);
+// Example of your own authentication system (CURITOR_EXAMPLE_SECRETS, see ExampleAuthenticator.cs); nothing is registered without the variable.
+var example = ExampleSecretsInstaller.FromEnvironment(out string exampleError);
+if (exampleError != null) { Console.Error.WriteLine("Config error: " + exampleError); return 2; }
+await using var service = await ServiceHost.StartAsync(config, installers: example == null ? null : new[] { example });
 var stop = new TaskCompletionSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.TrySetResult(); };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.TrySetResult();

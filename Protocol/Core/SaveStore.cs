@@ -46,6 +46,20 @@ namespace Curitor.Core.Abstractions
         public const string IoFailure = "save.io";
         public const string Cancelled = "save.cancelled";
         public const string PayloadInvalid = "save.payload.invalid";
+
+        // Added for online adapters (HttpSaveStore). Offline adapters never return them.
+
+        /// <summary>The slot changed since it was last read (a stale revision); nothing was overwritten. Read it again, merge, retry.</summary>
+        public const string Conflict = "save.conflict";
+
+        /// <summary>The save is larger than the service accepts for one slot.</summary>
+        public const string TooLarge = "save.too_large";
+
+        /// <summary>The player already holds the maximum number of slots the service allows.</summary>
+        public const string SlotLimit = "save.limit";
+
+        /// <summary>Too many writes in a short time; wait and retry.</summary>
+        public const string Rate = "save.rate";
     }
 
     /// <summary>

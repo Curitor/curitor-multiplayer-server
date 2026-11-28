@@ -13,8 +13,11 @@ services:
       # Persistent data (device token hashes, save slots). Back this volume up if you switch saves on.
       - curitor-data:/app/data
     environment:
-      # Address clients use to reach the relay. Use your public host name on a VPS.
-      CURITOR_service__relayPublicHost: "127.0.0.1"
+      # Address clients use to reach the relay: 127.0.0.1 on this machine; set CURITOR_service__relayPublicHost to the LAN address
+      # (phones in the same Wi-Fi) or the public host name (VPS) before `docker compose up`.
+      CURITOR_service__relayPublicHost: "${CURITOR_service__relayPublicHost:-127.0.0.1}"
+      # Example of your own authentication system: "alice=alice-secret;bob=bob-secret" plus auth.authenticator "example.auth.secrets" (see README).
+      CURITOR_EXAMPLE_SECRETS: "${CURITOR_EXAMPLE_SECRETS:-}"
       CURITOR_service__httpPort: "8080"
       CURITOR_service__relayPort: "${CURITOR_RELAY_PORT:-7778}"
     ports:

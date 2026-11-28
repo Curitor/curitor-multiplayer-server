@@ -9,11 +9,11 @@ namespace Curitor.SessionService;
 /// <summary>Failure codes of the save service that the port's <see cref="SaveErrors"/> does not name yet. Same style: stable code, message with the fix.</summary>
 public static class SaveServiceErrors
 {
-    public const string Conflict = "save.conflict";
-    public const string TooLarge = "save.too_large";
+    public const string Conflict = SaveErrors.Conflict;
+    public const string TooLarge = SaveErrors.TooLarge;
     public const string SlotInvalid = "save.slot.invalid";
-    public const string SlotLimit = "save.limit";
-    public const string Rate = "save.rate";
+    public const string SlotLimit = SaveErrors.SlotLimit;
+    public const string Rate = SaveErrors.Rate;
     public const string Disabled = "save.disabled";
     public const string RevisionInvalid = "save.revision.invalid";
 }
