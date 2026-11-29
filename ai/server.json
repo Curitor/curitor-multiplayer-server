@@ -23,7 +23,9 @@
     "composeProjectPerProduct": true,
     "services": { "start": "session-service", "gameServer": "game-server" },
     "stopCommand": "docker compose -p <product-id> down",
-    "stopNote": "down keeps the data volume (saves, device hashes, leaderboards) and the images. Add -v only if the user wants the data volume deleted. The own image (<image prefix>-session-service) stays until the user removes it with docker rmi; never remove images or volumes you did not create.",
+    "dockerfile": "SessionService/Dockerfile (the compose file builds it; the image is <image prefix>-session-service)",
+    "dataVolume": "<product-id>_curitor-data (compose project name + curitor-data), mounted at /app/data",
+    "stopNote": "down keeps the data volume <product-id>_curitor-data (saves, device hashes, leaderboards) and the images. Add -v only if the user wants the data volume deleted, or remove it later with docker volume rm <product-id>_curitor-data. The own image (<image prefix>-session-service) stays until the user removes it with docker rmi; never remove images or volumes you did not create.",
     "checkToolPath": "ai/server-check.ps1 in the module com.curitor.multiplayer (Packages/com.curitor.multiplayer/ai/ when embedded, else Library/PackageCache/com.curitor.multiplayer@<version>/ai/) and in the server repository. Run it with the Unity project folder as the working directory, and again after the clone (clone state, config, dirty files).",
     "windowsPowerShellNote": "Windows PowerShell 5.1 prints git's progress lines (clone, checkout) from stderr as red error text, and git says 'detached HEAD' after checking out a tag. Both are normal when the exit code is 0."
   },
@@ -46,6 +48,7 @@
     "sourceValues": { "0": "Manual", "1": "FromDefinitions", "2": "FromFactory" },
     "exportDialog": "The menu opens a save dialog (suggested name server-config.json); the user chooses the folder. Ask them to save it into the server folder, or to tell you the path, and read productId and catalogHash from that file. A confirmed Manual hash may go straight into the config instead.",
     "noProfile": "A product without a profile cannot be matched by clients and server yet. Tell the user in one short text: this product has no multiplayer profile; create one in the Unity editor (Assets > Create > Curitor > Multiplayer > Multiplayer Profile), set its product id, then export the server config from the menu. Offer to continue afterwards; do not write the asset yourself and do not guess a productId or hash.",
+    "manualWithoutUnity": "Source Manual and Unity cannot be started for the export: continue with the Manual value the user confirms (or the one in the profile), and write 'catalog hash unconfirmed (not exported from Unity)' into the final report. Never stop only for this, never invent a value.",
     "order": "The hash comes from the menu export in Unity, the config file only exists after the clone: ask for the export (or the confirmation of a Manual value) in the single plan question, before the clone. If you cannot start Unity yourself, say so and ask the user to run the menu entry and tell you where server-config.json was written.",
     "sources": {
       "FromDefinitions": "no hash is stored anywhere: the menu Curitor > Multiplayer > Export Server Config computes it when it writes server-config.json",

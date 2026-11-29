@@ -13,6 +13,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./server-config.json:/app/server-config.json:ro
+      # Leaderboard verifier of your game (leaderboards.verifierAssemblies, README 3c): create the folder ./plugins, copy your verifier dll and its dependencies into it, then remove the leading # below.
+      # - ./plugins:/app/plugins:ro
       # Persistent data (device token hashes, save slots). Back this volume up if you switch saves on.
       - curitor-data:/app/data
     environment:

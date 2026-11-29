@@ -21,6 +21,8 @@ public sealed class LeaderboardsSection
     public string SeedSecret { get; set; } = "";
     /// <summary>Board ids (StableIds) this service accepts.</summary>
     public List<string> Boards { get; set; } = new();
+    /// <summary>Verifier assemblies to load, as "plugins/&lt;file&gt;.dll" (see <see cref="VerifierPlugins"/>). Empty: you register verifiers in code with ServiceHost.StartAsync(verifiers: ...).</summary>
+    public List<string> VerifierAssemblies { get; set; } = new();
     /// <summary>Largest intent log in bytes; checked before anything is parsed or replayed.</summary>
     public int MaxIntentLogBytes { get; set; } = 65536;
     public int MaxDeckEntries { get; set; } = 100;

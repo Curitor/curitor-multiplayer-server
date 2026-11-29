@@ -38,6 +38,7 @@
     "verifier": "",
     "seedSecret": "",
     "boards": [],
+    "verifierAssemblies": [],
     "maxIntentLogBytes": 65536,
     "maxDeckEntries": 100,
     "submitsPerMinute": 6,

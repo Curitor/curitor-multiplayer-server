@@ -32,7 +32,15 @@ if (errors.Count > 0)
 // Example of your own authentication system (CURITOR_EXAMPLE_SECRETS, see ExampleAuthenticator.cs); nothing is registered without the variable.
 var example = ExampleSecretsInstaller.FromEnvironment(out string exampleError);
 if (exampleError != null) { Console.Error.WriteLine("Config error: " + exampleError); return 2; }
-await using var service = await ServiceHost.StartAsync(config, installers: example == null ? null : new[] { example });
+// Run verifiers of your game (leaderboards.verifierAssemblies, see VerifierPlugins.cs); only the listed files from the plugins folder are loaded.
+List<Curitor.Core.Abstractions.IRunVerifier> verifiers = null;
+if (config.Leaderboards.Enabled && config.Leaderboards.VerifierAssemblies.Count > 0)
+{
+    var loaded = VerifierPlugins.Load(config.Leaderboards.VerifierAssemblies, Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".", Console.WriteLine);
+    if (loaded.IsFailure) { Console.Error.WriteLine("Config error: " + loaded.Error.Message); return 2; }
+    verifiers = loaded.Value;
+}
+await using var service = await ServiceHost.StartAsync(config, installers: example == null ? null : new[] { example }, verifiers: verifiers);
 var stop = new TaskCompletionSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.TrySetResult(); };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.TrySetResult();
