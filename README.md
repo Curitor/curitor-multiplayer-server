@@ -1,4 +1,8 @@
-> **Multiplayer server for the Curitor multiplayer module** (version 0.2.5). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.2.6-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+> **This is a skeleton, not a server you can deploy as it is.** It is a template that shows the multiplayer scenarios of your Curitor product (lobbies and join codes, relay, a dedicated game server, saves, chat) and lets you do all the preparation and configuration, so that you can later host it on a real server of your own. Deploying it somewhere does not make your game available to players on Steam or anywhere else: for that you still need your game's server build, hosting and operations, your own sign-in and the setup of your platform.
+>
+> **Multiplayer server for the Curitor multiplayer module** (version 0.2.6). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
 > **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
@@ -12,6 +16,10 @@ A small, game-neutral server stack that you run yourself. It needs no account an
 | **Session service** (`SessionService/`, .NET 8) | Lobbies, join codes, version and catalog handshake, allocation of a dedicated game server, health and metrics |
 | **Relay** (inside the session service, UDP) | Forwards datagrams between the host of a lobby and its clients when a direct connection fails behind NAT |
 | **Game server** (`Dockerfile`) | Your Unity Linux Dedicated Server build in a container. The server is the authority; only a dedicated server writes rankings and online currency |
+
+## What this is, and what it is not
+
+**This is a skeleton, not a server you can deploy as it is.** It is a template that shows the multiplayer scenarios of your Curitor product (lobbies and join codes, relay, a dedicated game server, saves, chat) and lets you do all the preparation and configuration, so that you can later host it on a real server of your own. Deploying it somewhere does not make your game available to players on Steam or anywhere else: for that you still need your game's server build, hosting and operations, your own sign-in and the setup of your platform.
 
 The skeleton contains no game code. Your product customises it only through data: `server-config.json`.
 
