@@ -266,7 +266,7 @@ public sealed class LeaderboardService
         if (run.IntentLog.Length > _config.MaxIntentLogBytes) return Fail(LeaderboardErrors.LogTooLarge, "intentLog has " + run.IntentLog.Length + " bytes; the limit is leaderboards.maxIntentLogBytes (" + _config.MaxIntentLogBytes + ").");
         if (run.Deck == null || run.Deck.Count > _config.MaxDeckEntries || run.Deck.Any(id => !StableId.IsValid(id)))
             return Fail(LeaderboardErrors.Submission, "deck must hold at most " + _config.MaxDeckEntries + " valid ids.");
-        if (run.RulesVersion != _verifier.RulesVersion) return Fail(LeaderboardErrors.RulesVersion, "This service replays rules version '" + _verifier.RulesVersion + "', the run says '" + run.RulesVersion + "'. Update the game.");
+        if (run.RulesVersion != _verifier.RulesVersion) return Fail(LeaderboardErrors.RulesVersion, "The game and the server use different rules versions (client '" + run.RulesVersion + "', server '" + _verifier.RulesVersion + "'). Update the game, or redeploy the verifier and its content on the server.");
         if (run.Seed != _seeds.SeedFor(run.BoardId, run.Period)) return Fail(LeaderboardErrors.SeedMismatch, "The seed is not the seed of this board and period. Fetch it from GET /leaderboards/{board}/seed.");
 
         RunSubmission submission;
