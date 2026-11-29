@@ -1,4 +1,4 @@
-> **Multiplayer server for the Curitor multiplayer module** (version 0.2.4). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+> **Multiplayer server for the Curitor multiplayer module** (version 0.2.5). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
 > **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
@@ -25,6 +25,7 @@ The skeleton contains no game code. Your product customises it only through data
 | `smoke/smoke.ps1` | End-to-end check of the running stack |
 | `smoke/e2e.ps1` | Starts the stack in diagnostics mode and runs the Unity client against it (section 9) |
 | `ai/`, `.claude/skills/` | Facts file and check tool for the AI helper skill that guides your coding agent through starting the server (section 10) |
+| `docs/index.html` | One-page overview for GitHub Pages (installation, core elements, what you run yourself); self-contained, no scripts |
 | `SessionService/Dockerfile` | Session service image |
 | `server-config.example.json` | All settings as data. **Copy it to `server-config.json` first**: the `Dockerfile` copies `server-config.json` into the image and the build fails without it |
 

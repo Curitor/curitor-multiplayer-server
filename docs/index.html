@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curitor Multiplayer Server</title>
+<meta name="description" content="A multiplayer server template in its own Git repository: session service, relay, optional chat, identity and online saves. You run it, you can change it.">
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --text: #1c2430; --muted: #5a6677; --line: #dfe3ea;
+    --accent: #1f6feb; --accent-ink: #ffffff; --code-bg: #eef1f6; --ok: #1a7f45;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f141b; --surface: #171e28; --text: #e6ebf2; --muted: #9aa7b8; --line: #2a3441;
+            --accent: #5b9dff; --accent-ink: #0b1220; --code-bg: #0c1118; --ok: #4cc27d; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+  header { padding: 56px 0 28px; }
+  .tag { display: inline-block; font-size: 13px; color: var(--muted); border: 1px solid var(--line);
+         border-radius: 999px; padding: 2px 12px; margin-bottom: 14px; }
+  h1 { font-size: clamp(28px, 6vw, 42px); line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.01em; }
+  .lead { font-size: 18px; color: var(--muted); margin: 0 0 22px; max-width: 62ch; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600;
+         border: 1px solid var(--line); color: var(--text); background: var(--surface); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  section { padding: 30px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 24px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  pre { margin: 0; padding: 14px 16px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px;
+        overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg);
+         padding: 1px 5px; border-radius: 4px; }
+  pre code { background: none; padding: 0; }
+  ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; display: grid; gap: 14px; }
+  ol.steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  ol.steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 24px; height: 24px;
+        border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; margin-right: 8px; }
+  ol.steps h3 { display: inline; font-size: 17px; margin: 0; }
+  ol.steps p { margin: 8px 0 10px; color: var(--muted); }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 4px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .state { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 6px; color: var(--muted); }
+  .state.on { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; background: var(--surface);
+          border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  footer { padding: 28px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  a { color: var(--accent); }
+  @media (max-width: 560px) { header { padding-top: 36px; } th:nth-child(3), td:nth-child(3) { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">MIT licensed · .NET 8 · Docker Compose</span>
+  <h1>Curitor Multiplayer Server</h1>
+  <p class="lead">A multiplayer server template in its own Git repository, linked from the Curitor multiplayer module. Get your product multiplayer-ready straight away, develop and test against it, and migrate to your own server solution when you are ready. You run it, and you can change anything in it.</p>
+  <div class="actions">
+    <a class="btn primary" href="https://github.com/Curitor/curitor-multiplayer-server">View on GitHub</a>
+    <a class="btn" href="https://github.com/Curitor/curitor-multiplayer-server#readme">Read the README</a>
+  </div>
+</header>
+
+<section id="install">
+  <h2>Run it locally in three steps</h2>
+  <p class="sub">You need Docker with Compose v2 (or the .NET 8 SDK to run it without Docker).</p>
+  <ol class="steps">
+    <li>
+      <h3>Get the tag that matches your module</h3>
+      <p>Repository tags carry the version of the Curitor multiplayer module in your Unity project. Check out the same version.</p>
+<pre><code>git clone https://github.com/Curitor/curitor-multiplayer-server
+cd curitor-multiplayer-server
+git checkout v&lt;your module version&gt;</code></pre>
+    </li>
+    <li>
+      <h3>Create your settings</h3>
+      <p>Copy the template and set your product id and catalog hash (the menu <em>Curitor &gt; Multiplayer &gt; Export Server Config</em> in Unity writes both for your product).</p>
+<pre><code>cp server-config.example.json server-config.json</code></pre>
+    </li>
+    <li>
+      <h3>Start and check</h3>
+      <p>This starts the session service and the relay. <code>/health</code> answers 200 when it is up.</p>
+<pre><code>docker compose up -d --build session-service
+curl http://localhost:8080/health</code></pre>
+    </li>
+  </ol>
+  <p class="sub" style="margin-top:16px">A full check of lobby, join code, rejected handshakes and relay is in <code>smoke/smoke.ps1</code> (PowerShell). Dedicated-server matches need a Unity Linux server build of your game; the README shows how.</p>
+</section>
+
+<section id="elements">
+  <h2>What is in it</h2>
+  <p class="sub">Everything beyond lobbies and relay is off until you switch it on in <code>server-config.json</code>. While a service is off it has no routes, stores nothing and costs nothing.</p>
+  <div class="grid">
+    <div class="card"><div class="state on">On</div><h3>Session service</h3><p>Lobbies and join codes, a version check (protocol and catalog hash) and a game server handed out from your pool.</p></div>
+    <div class="card"><div class="state on">On</div><h3>Relay</h3><p>A UDP relay so players behind a firewall can reach each other.</p></div>
+    <div class="card"><div class="state">Optional</div><h3>Game server</h3><p>Your game's own Unity Linux build in a container, the authority for the match.</p></div>
+    <div class="card"><div class="state">Off by default</div><h3>Chat</h3><p>Lobby chat with rate limits and a word list; the rules come from the chat module.</p></div>
+    <div class="card"><div class="state">Off by default</div><h3>Identity</h3><p>A stable player id. A device token is the reference; your own sign-in plugs in.</p></div>
+    <div class="card"><div class="state">Off by default</div><h3>Online saves</h3><p>Save slots per player behind the same save interface the game uses offline, with conflict protection.</p></div>
+  </div>
+</section>
+
+<section id="ports">
+  <h2>Ports and settings</h2>
+  <p class="sub">The defaults below can be changed with environment variables, so several stacks can run side by side.</p>
+  <table>
+    <thead><tr><th>Port</th><th>Variable</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td><code>8080</code> TCP</td><td><code>CURITOR_HTTP_PORT</code></td><td>HTTP API: <code>/health</code>, <code>/lobbies</code>, <code>/allocations</code>, <code>/metrics</code></td></tr>
+      <tr><td><code>7778</code> UDP</td><td><code>CURITOR_RELAY_PORT</code></td><td>Relay</td></tr>
+      <tr><td><code>7777</code> UDP</td><td><code>CURITOR_GAME_PORT</code></td><td>Dedicated game server</td></tr>
+    </tbody>
+  </table>
+  <p>Every key of <code>server-config.json</code> can also be set as <code>CURITOR_&lt;key&gt;</code>, nested keys joined with <code>__</code>. To test on phones in the same Wi-Fi, set <code>CURITOR_service__relayPublicHost</code> to the LAN address of your computer and allow the ports in your firewall.</p>
+</section>
+
+<section id="open">
+  <h2>Open by design</h2>
+  <p class="sub">You are not tied to our server and not to our sign-in.</p>
+  <ul>
+    <li><strong>Small interfaces.</strong> Sessions, relay, game server, saves, chat and identity sit behind interfaces. Replace one, or the whole server, and the game code does not change.</li>
+    <li><strong>No account system imposed.</strong> Connect OIDC, JWT, your own accounts or a platform ticket by implementing one interface (<code>IAuthenticator</code>) and naming it in the settings. <code>SessionService/ExampleAuthenticator.cs</code> shows how with your own list of secrets.</li>
+    <li><strong>A normal .NET project.</strong> Add services, change limits, keep your changes on a branch and <code>git pull</code> updates.</li>
+    <li><strong>Your data stays yours.</strong> Saves live in a folder you control (a Docker volume in the compose file).</li>
+  </ul>
+</section>
+
+<section id="ai">
+  <h2>AI helper skill</h2>
+  <p>The repository ships with an AI helper skill, <code>curitor-server-start</code>, in <code>.claude/skills/</code>. It guides your coding agent through starting the local server and checking it: it looks at what is on your machine, tells you its plan and asks once before it downloads, builds or starts anything. Its facts (ports, variables, health path) are in <code>ai/server.json</code>.</p>
+</section>
+
+<section id="operate">
+  <h2>You run it</h2>
+  <p>This is a server for development and tests that you can take further. Operating it, its costs, updates, backups, firewall and TLS are yours; there is no hosted Curitor service. Clients and server must run the same protocol and the same catalog, so keep the repository tag in step with your game version.</p>
+</section>
+
+<footer>
+  <p>Curitor Multiplayer Server, MIT License. <a href="https://github.com/Curitor/curitor-multiplayer-server">github.com/Curitor/curitor-multiplayer-server</a></p>
+</footer>
+
+</div>
+</body>
+</html>
