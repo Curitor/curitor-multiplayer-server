@@ -1,6 +1,9 @@
-# Local stack: session service + relay + one dedicated game server.
-# Start: copy server-config.example.json to server-config.json, put the Unity Linux server build into ./build, then
-#   docker compose up --build
+# Local stack: session service + relay, and one dedicated game server once you have a Unity Linux server build.
+# Start: copy server-config.example.json to server-config.json, then
+#   docker compose up -d --build session-service     (session service and relay; this is what the AI helper skill starts)
+# For dedicated-server matches put the Unity Linux server build into ./build, then
+#   docker compose up -d --build                     (adds the game server)
+# Stop: docker compose down (keeps the data volume and the images); add -v to delete the data volume as well.
 services:
   session-service:
     build:

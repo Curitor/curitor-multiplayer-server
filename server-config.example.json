@@ -33,6 +33,19 @@
     "maxSlotsPerPlayer": 16,
     "writesPerMinute": 60
   },
+  "leaderboards": {
+    "enabled": false,
+    "verifier": "",
+    "seedSecret": "",
+    "boards": [],
+    "maxIntentLogBytes": 65536,
+    "maxDeckEntries": 100,
+    "submitsPerMinute": 6,
+    "verifyTimeoutSeconds": 5,
+    "maxConcurrentVerifies": 2,
+    "queueLimit": 8,
+    "maxEntriesPerPeriod": 10000
+  },
   "service": {
     "dataFolder": "data",
     "httpPort": 8080,

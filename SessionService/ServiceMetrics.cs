@@ -25,6 +25,12 @@ public sealed class ServiceMetrics
     public long SavesWritten => Interlocked.Read(ref _savesWritten);
     public long SavesRejected => Interlocked.Read(ref _savesRejected);
     public long DevicesIssued => Interlocked.Read(ref _devicesIssued);
+    private long _leaderboardAccepted, _leaderboardRejected;
+    public long LeaderboardRunsAccepted => Interlocked.Read(ref _leaderboardAccepted);
+    public long LeaderboardRunsRejected => Interlocked.Read(ref _leaderboardRejected);
+    public void LeaderboardAccepted() => Interlocked.Increment(ref _leaderboardAccepted);
+    public void LeaderboardRejected() => Interlocked.Increment(ref _leaderboardRejected);
+
     public void SaveWritten() => Interlocked.Increment(ref _savesWritten);
     public void SaveRejected() => Interlocked.Increment(ref _savesRejected);
     public void DeviceIssued() => Interlocked.Increment(ref _devicesIssued);

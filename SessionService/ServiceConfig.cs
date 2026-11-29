@@ -94,6 +94,7 @@ public sealed class ServiceConfig
     public ChatSection Chat { get; set; } = new();
     public AuthSection Auth { get; set; } = new();
     public SavesSection Saves { get; set; } = new();
+    public LeaderboardsSection Leaderboards { get; set; } = new();
 
     public uint ProductHash => ProductIds.Hash(ProductId);
 
@@ -152,7 +153,23 @@ public sealed class ServiceConfig
             if (sv.MaxSlotsPerPlayer < 1 || sv.MaxSlotsPerPlayer > 1000) errors.Add("saves.maxSlotsPerPlayer must be between 1 and 1000.");
             if (sv.WritesPerMinute < 1) errors.Add("saves.writesPerMinute must be positive.");
         }
-        if ((a.Enabled || sv.Enabled) && string.IsNullOrWhiteSpace(s.DataFolder)) errors.Add("service.dataFolder is empty. Set a folder (in Docker, the mounted volume, for example /app/data).");
+        var lb = Leaderboards ?? new LeaderboardsSection();
+        if (lb.Enabled)
+        {
+            if (!a.Enabled) errors.Add("leaderboards.enabled needs an identity: set auth.authenticator to \"device-token\" (reference) or the id of your own authenticator.");
+            if (!Curitor.Core.Abstractions.StableId.IsValid(lb.Verifier ?? "")) errors.Add("leaderboards.verifier must be the rules version (a valid id) of a verifier you register, for example \"dungeon.run.v1\".");
+            if (string.IsNullOrWhiteSpace(lb.SeedSecret) || lb.SeedSecret.Length < 16) errors.Add("leaderboards.seedSecret needs at least 16 characters. Set it with the environment variable CURITOR_leaderboards__seedSecret.");
+            if (lb.Boards == null || lb.Boards.Count == 0) errors.Add("leaderboards.boards is empty. List the board ids your game uses.");
+            else foreach (var board in lb.Boards) if (!Curitor.Core.Abstractions.StableId.IsValid(board)) errors.Add("leaderboards.boards entry '" + board + "' is not a valid id. Use lowercase letters, digits, '.', '_' or '-', starting with a letter.");
+            if (lb.MaxIntentLogBytes < 16 || lb.MaxIntentLogBytes > 4 * 1024 * 1024) errors.Add("leaderboards.maxIntentLogBytes must be between 16 and 4194304.");
+            if (lb.MaxDeckEntries < 1 || lb.MaxDeckEntries > 1000) errors.Add("leaderboards.maxDeckEntries must be between 1 and 1000.");
+            if (lb.SubmitsPerMinute < 1) errors.Add("leaderboards.submitsPerMinute must be positive.");
+            if (lb.VerifyTimeoutSeconds <= 0 || lb.VerifyTimeoutSeconds > 120) errors.Add("leaderboards.verifyTimeoutSeconds must be above 0 and at most 120.");
+            if (lb.MaxConcurrentVerifies < 1 || lb.MaxConcurrentVerifies > 64) errors.Add("leaderboards.maxConcurrentVerifies must be between 1 and 64.");
+            if (lb.QueueLimit < 0 || lb.QueueLimit > 10000) errors.Add("leaderboards.queueLimit must be between 0 and 10000.");
+            if (lb.MaxEntriesPerPeriod < 1) errors.Add("leaderboards.maxEntriesPerPeriod must be positive.");
+        }
+        if ((a.Enabled || sv.Enabled || lb.Enabled) && string.IsNullOrWhiteSpace(s.DataFolder)) errors.Add("service.dataFolder is empty. Set a folder (in Docker, the mounted volume, for example /app/data).");
         return errors;
     }
 }

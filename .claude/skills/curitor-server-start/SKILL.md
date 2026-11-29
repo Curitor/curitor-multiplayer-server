@@ -2,7 +2,7 @@
 name: curitor-server-start
 description: Gets a local Curitor multiplayer server running for the Curitor product(s) in this Unity project, from "is the server repository already on this machine?" to a verified running session service. Use when the user wants to start, test or set up the multiplayer server, or when a Curitor game reports it cannot reach a server.
 metadata:
-  version: 1.3.1
+  version: 1.4.0
   namespace: curitor
   effects: network, processes, files
   requires-modules: com.curitor.multiplayer
@@ -19,12 +19,12 @@ You guide a buyer of a Curitor product from nothing to a **running, verified loc
 ## 1 Find out what the project is
 
 1. Find the Curitor products: folders `Assets/Curitor/<product-id>/` with a `package.json` (name, version); a Hub product entry (`HubProductEntry.asset`) may exist but is not required (`server.productFolder` in the facts). Several products: ask which one the user wants a server for. **One server stack serves one product** (`productId`); a second product gets a second stack with its own ports, image prefix and compose project.
-2. You need the product's `productId` and `catalogHash`; the rules are in the facts (`catalogHash`). In short: find the product's profile (any `.asset` below its folder whose script is the `MultiplayerProfileAsset`, see `catalogHash.profile`) and check that its `productId` is the product the user chose. **No profile for the product:** give the user the short text and the offer named in `catalogHash.noProfile`, then stop. The profile stores its hash source as a number (`catalogHashSource`; the meaning of 0, 1 and 2 is in `catalogHash.sourceValues`). `FromDefinitions` stores no hash and a `Manual` value may be out of date, so the hash comes from a `server-config.json` that the menu **Curitor > Multiplayer > Export Server Config** wrote for this product. That export happens in Unity and the config file only exists after the clone, so ask for the export (or the confirmation of a Manual value) already in the single plan question of step 3 (`catalogHash.order`); if you cannot start Unity yourself, say so and ask the user to run the menu entry. Never compute, invent or copy another product's hash; a wrong one makes every client refuse to join.
+2. You need the product's `productId` and `catalogHash`; the rules are in the facts (`catalogHash`). In short: find the product's profile (any `.asset` below its folder whose script is the `MultiplayerProfileAsset`, see `catalogHash.profile`) and check that its `productId` is the product the user chose. **No profile for the product:** give the user the short text and the offer named in `catalogHash.noProfile`, then stop (the read-only environment check of step 2 may still run first, so the user also learns what else is missing). The profile stores its hash source as a number (`catalogHashSource`; the meaning of 0, 1 and 2 is in `catalogHash.sourceValues`). `FromDefinitions` stores no hash and a `Manual` value may be out of date, so the hash comes from a `server-config.json` that the menu **Curitor > Multiplayer > Export Server Config** wrote for this product. That export happens in Unity and the config file only exists after the clone, so ask for the export (or the confirmation of a Manual value) already in the single plan question of step 3 (`catalogHash.order`); if you cannot start Unity yourself, say so and ask the user to run the menu entry; where the file goes is in `catalogHash.exportDialog`. Never compute, invent or copy another product's hash; a wrong one makes every client refuse to join.
 3. The module `com.curitor.multiplayer` is missing? Say so and stop: the product is not multiplayer-ready in this project.
 
 ## 2 Find out what is already there (read only)
 
-Run the check tool named in the facts (`checks.tool`, with the PowerShell named in `checks.runWith`), passing the server folder if you know one (without it the tool lists server folders in the current folder and its parent under `candidates`; pass `-SearchFolders` for other places), the product id and the three ports; call it again when the user picks another product, because the port block changes. It prints one JSON object and changes no file and starts nothing; it only binds each port for a moment to see whether it is free. Without PowerShell, answer the same questions with the read-only commands in the table. Report each result in one line.
+Run the check tool named in the facts (`checks.tool`, with the PowerShell named in `checks.runWith`; where it lives and which working directory to use: `server.checkToolPath`; run it again after the clone for the clone state, the config and changed files), passing the server folder if you know one (without it the tool lists server folders in the current folder and its parent under `candidates`; pass `-SearchFolders` for other places), the product id and the three ports; call it again when the user picks another product, because the port block changes. It prints one JSON object and changes no file and starts nothing; it only binds each port for a moment to see whether it is free. Without PowerShell, answer the same questions with the read-only commands in the table. Report each result in one line.
 
 | Question | JSON field / manual way | Meaning |
 | --- | --- | --- |
@@ -32,9 +32,9 @@ Run the check tool named in the facts (`checks.tool`, with the PowerShell named 
 | Which version? | `server.version`, `server.tag` | must match the version of the **module** `com.curitor.multiplayer` (read from the module's `package.json` only, never from a product folder; see `server.versionRule` in the facts) |
 | Local changes? | `server.dirty`, `server.dirtyFiles`, `server.override` | dirty: never reset or overwrite; work with it or ask; an override file means the layout may differ: read it, report any feature it switches on (chat, saves, authentication) and do not adopt it silently; a changed config template: see `templateRule` in the facts |
 | Is the config there? | `server.configExists`, `server.configProductId`, `server.productMatches` | exists with another product: use a second folder, do not edit it |
-| Docker | `docker.daemon`, `docker.compose` | preferred way: session service, relay and game server in containers |
+| Docker | `docker.daemon`, `docker.compose` | preferred way: session service, relay and game server in containers. Compose is fine when its version output is 2 or higher (for example 5.7.0) |
 | .NET | `dotnet.hasRequiredSdk` | fallback without Docker |
-| Running stacks | `composeStacks`, `containers` | note foreign ones; leave them alone |
+| Running stacks | `composeStacks`, `containers`, `images` | note foreign ones; leave them alone. Any `*-session-service` image already there means: set the image prefix (step 5) so `:latest` is not shared |
 | Ports | `ports.*.state` (free or busy) | busy: choose a free block, see step 5 |
 | Port block of the product | `knownBlock` (from the table `productPorts` in the facts) | no entry: next free block, check it with the tool |
 | Platform | `platform` | affects only command spelling; the Docker files are the same |
@@ -51,7 +51,7 @@ Write a short plan: which product, the module version and the tag you will use, 
 git clone --branch v<version of the module com.curitor.multiplayer> <repository from the facts> <folder>
 ```
 
-The repository address is in the facts (`server.repository`) and in `SERVER.md` of the module. If the repository is not reachable or the tag does not exist, say so, list the tags, and ask which to use; never silently take the default branch for a release product. If a clone exists but its version differs from the module's, tell the user and let them decide (`git fetch` is a network call: part of the plan). A clone without an `origin` remote: do not fetch, see `server.noOrigin` in the facts.
+The repository address is in the facts (`server.repository`) and in `SERVER.md` of the module. If the repository is not reachable or the tag does not exist, say so, list the tags, and ask which to use; never silently take the default branch for a release product. If a clone exists but its version differs from the module's, tell the user and let them decide (`git fetch` is a network call: part of the plan). A clone without an `origin` remote: do not fetch, see `server.noOrigin` in the facts. On Windows PowerShell 5.1 git's progress lines show up as red error text and git mentions a detached HEAD after a tag checkout; both are normal when the exit code is 0 (`server.windowsPowerShellNote`).
 
 ## 5 Configure
 
@@ -83,7 +83,7 @@ Ask whether the user wants dedicated-server matches. It needs the Unity editor w
 
 ## 9 Report
 
-End with a short summary the user can keep: product and version, server folder, tag, ports, how it was started (Docker or dotnet), the health URL, the result of the checks, **how to stop it** (`docker compose -p <product-id> down`, or the process to end), what you created or changed (list), and what the game needs: the session service address `http://localhost:<http-port>` and the relay port. Add two lines: this is a local development and test setup, a skeleton that does not by itself make the game reachable by other players (that needs the user's own hosting, game server build, sign-in and platform setup); operating, updates, firewall and costs beyond this local test are the user's.
+End with a short summary the user can keep: product and version, server folder, tag, ports, how it was started (Docker or dotnet), the health URL, the result of the checks, **how to stop it** (`docker compose -p <product-id> down`, or the process to end; say what `server.stopNote` says: `down` keeps the data volume and the image, `-v` would delete the data volume, the own image goes with `docker rmi`), what you created or changed (list), and what the game needs: the session service address `http://localhost:<http-port>` and the relay port. Add two lines: this is a local development and test setup, a skeleton that does not by itself make the game reachable by other players (that needs the user's own hosting, game server build, sign-in and platform setup); operating, updates, firewall and costs beyond this local test are the user's.
 
 ## Extending this skill
 

@@ -1,13 +1,15 @@
 # Smoke test of the running server stack (docker compose up). Works with Windows PowerShell 5.1 and PowerShell 7.
-#   powershell -File smoke/smoke.ps1 [-BaseUrl http://127.0.0.1:8080] [-RelayHost 127.0.0.1] [-RelayPort 7778]
+#   powershell -File smoke/smoke.ps1 [-BaseUrl http://127.0.0.1:8080] [-RelayHost <host>] [-RelayPort <port>]
 #                                    [-ProductId my-product] [-CatalogHash 0000000000000000] [-SkipContainers]
 #                                    [-Containers a,b] [-ComposeProject name] [-ComposeFile path] [-HealthTimeoutSeconds 120]
 # -ComposeProject/-ComposeFile go to every docker compose call (-p/-f). -ResolveOnly prints the resolved arguments and exits.
+# The relay is reached where the lobby answer says (like a client does), so a stack on other ports is tested without extra arguments;
+# -RelayHost/-RelayPort override it (for example when the announced host is a LAN name this machine cannot resolve).
 # Needs the stack running with the values of server-config.json (product id and catalog hash). Exit code 0 = all steps passed.
 param(
     [string]$BaseUrl = 'http://127.0.0.1:8080',
-    [string]$RelayHost = '127.0.0.1',
-    [int]$RelayPort = 7778,
+    [string]$RelayHost = '',
+    [int]$RelayPort = 0,
     [string]$ProductId = 'my-product',
     [string]$CatalogHash = '0000000000000000',
     [int]$ProtocolVersion = 1,
@@ -106,6 +108,9 @@ $lobby = Call 'POST' '/lobbies' @{ name = 'Smoke'; maxPlayers = 2; isPrivate = $
 Step 'create lobby' ($lobby.Status -eq 200 -and $lobby.Body.joinCode) "HTTP $($lobby.Status), join code '$($lobby.Body.joinCode)', relay $($lobby.Body.relay.host):$($lobby.Body.relay.port)"
 if ($lobby.Status -ne 200) { Write-Host "RESULT: FAIL ($failed failed steps)"; exit 1 }
 $code = $lobby.Body.joinCode
+# A stack on other ports (a second product next to the first) announces its own relay; sending to a fixed 7778 would reach the other stack's relay.
+if (-not $RelayHost) { $RelayHost = [string]$lobby.Body.relay.host }
+if ($RelayPort -le 0) { $RelayPort = [int]$lobby.Body.relay.port }
 
 $bad = @{ productId = $pid32; protocolVersion = $ProtocolVersion; catalogHash = 'deadbeefdeadbeef' }
 $rejected = Call 'POST' '/lobbies/join' @{ joinCode = $code; handshake = $bad }
@@ -132,7 +137,9 @@ function Bind-Packet([string]$tokenHex) {
 $hostUdp = New-Object System.Net.Sockets.UdpClient(0)
 $clientUdp = New-Object System.Net.Sockets.UdpClient(0)
 try {
-    $relay = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse($RelayHost), $RelayPort)
+    $relayIp = $null
+    if (-not [System.Net.IPAddress]::TryParse($RelayHost, [ref]$relayIp)) { $relayIp = [System.Net.Dns]::GetHostAddresses($RelayHost) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | Select-Object -First 1 }
+    $relay = New-Object System.Net.IPEndPoint($relayIp, $RelayPort)
     $ackOk = $true
     foreach ($m in @(@($hostUdp, $lobby.Body.relayToken), @($clientUdp, $joined.Body.relayToken))) {
         $bind = Bind-Packet $m[1]

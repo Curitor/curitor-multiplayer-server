@@ -66,6 +66,9 @@ $stacks = Get-Output 'docker' @('compose', 'ls', '--format', 'json')
 $containers = Get-Output 'docker' @('ps', '--format', '{{.Names}}')
 [string[]]$containerList = @()
 if ($containers) { $containerList = @($containers -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+$imageNames = Get-Output 'docker' @('images', '--format', '{{.Repository}}:{{.Tag}}')
+[string[]]$imageList = @()
+if ($imageNames) { $imageList = @($imageNames -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like '*-session-service:*' -or $_ -like '*-game-server:*' }) }
 [string[]]$stackList = @()
 if ($stacks) { try { $stackList = @(@($stacks | ConvertFrom-Json) | Where-Object { $_ } | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { $stackList = @() } }
 
@@ -137,6 +140,7 @@ $result = [ordered]@{
     knownBlock  = if ($block) { [ordered]@{ productId = $block.productId; http = $block.http; relay = $block.relay; game = $block.game; provenAgainstServer = $block.provenAgainstServer } } else { $null }
     composeStacks = $stackList
     containers  = $containerList
+    images      = $imageList
     candidates  = @($candidates.ToArray())
     server      = $server
     health      = $health

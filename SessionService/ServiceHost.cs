@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Curitor.Core.Abstractions;
 using Curitor.Data;
 using Curitor.Identity;
@@ -66,6 +68,7 @@ public sealed class RunningService : IAsyncDisposable
     public ChatService Chat { get; init; }
     public IdentityService Identity { get; init; }
     public SaveService Saves { get; init; }
+    public LeaderboardService Leaderboards { get; init; }
     public string BaseUrl { get; init; }
     public int RelayPort => Relay.Port;
     internal Timer Sweeper { get; init; }
@@ -84,8 +87,12 @@ public static class ServiceHost
     /// <param name="installers">Own <see cref="IModuleInstaller"/>s that register an <see cref="IAuthenticator"/> (select it with auth.authenticator = its StableId).</param>
     /// <param name="saveBackend">Replaces the file backend of the save service (ISaveBackend extension point).</param>
     /// <param name="deviceTokenStore">Replaces the file store of the device-token reference authenticator (IDeviceTokenStore extension point).</param>
+    /// <param name="verifiers">Run verifiers of your product(s) (ADR-0018); leaderboards.verifier names the rules version that judges new runs.</param>
+    /// <param name="leaderboardStore">Replaces the file store of the leaderboards (ILeaderboardStore extension point).</param>
+    /// <param name="seedSource">Replaces the HMAC seed source (ISeedSource extension point).</param>
     public static async Task<RunningService> StartAsync(ServiceConfig config, TimeProvider time = null, IGameServerAllocator allocator = null, Func<string> codeGenerator = null,
-        IEnumerable<IModuleInstaller> installers = null, ISaveBackend saveBackend = null, IDeviceTokenStore deviceTokenStore = null)
+        IEnumerable<IModuleInstaller> installers = null, ISaveBackend saveBackend = null, IDeviceTokenStore deviceTokenStore = null,
+        IEnumerable<IRunVerifier> verifiers = null, ILeaderboardStore leaderboardStore = null, ISeedSource seedSource = null)
     {
         var errors = config.Validate();
         if (errors.Count > 0) throw new InvalidOperationException("server-config.json is not usable:\n- " + string.Join("\n- ", errors));
@@ -133,6 +140,16 @@ public static class ServiceHost
         }
         var identity = new IdentityService(config.Auth, authenticator, saveBackend, metrics, time);
         var saves = new SaveService(config.Saves, saveBackend, metrics, time);
+
+        IRunVerifier verifier = null;
+        if (config.Leaderboards.Enabled)
+        {
+            verifier = (verifiers ?? Array.Empty<IRunVerifier>()).FirstOrDefault(v => v.RulesVersion == config.Leaderboards.Verifier);
+            if (verifier == null)
+                throw new InvalidOperationException("leaderboards.verifier '" + config.Leaderboards.Verifier + "' is not registered. Pass your IRunVerifier with that RulesVersion to ServiceHost.StartAsync(verifiers: ...); see Protocol/ in the server repository.");
+        }
+        var leaderboards = new LeaderboardService(config.Leaderboards, verifier, seedSource ?? new HmacSeedSource(config.Leaderboards.SeedSecret),
+            config.Leaderboards.Enabled ? leaderboardStore ?? new FileLeaderboardStore(s.DataFolder) : null, time);
 
         var chat = new ChatService(config.Chat, directory, metrics, time, log);
         directory.LobbyClosed += chat.OnLobbyClosed;
@@ -269,8 +286,88 @@ public static class ServiceHost
             return r.IsSuccess ? Results.NoContent() : Reject(r.Error);
         });
 
+        // Leaderboards (ADR-0018): off (404 with a hint, no state, no files) unless leaderboards.enabled. Entries exist only for runs the registered verifier replayed.
+        async Task<(IdentityId Player, IResult Failure)> LeaderboardAuth(HttpContext ctx)
+        {
+            if (!leaderboards.Enabled) return (default, Reject(LeaderboardService.DisabledError()));
+            var who = await identity.AuthenticateAsync(ctx.Request, ctx.RequestAborted);
+            return who.IsSuccess ? (who.Value, null) : (default, Reject(who.Error));
+        }
+
+        app.MapGet("/leaderboards/{board}/seed", (string board) =>
+        {
+            if (!leaderboards.Enabled) return Reject(LeaderboardService.DisabledError());
+            var r = leaderboards.Seed(board);
+            if (r.IsFailure) return Reject(r.Error);
+            var v = r.Value;
+            return Results.Json(new { board, period = v.Period, seed = v.Seed.ToString(CultureInfo.InvariantCulture), rulesVersion = config.Leaderboards.Verifier, periodStartUnixMs = v.Start.ToUnixTimeMilliseconds(), periodEndUnixMs = v.End.ToUnixTimeMilliseconds() });
+        });
+
+        app.MapPost("/leaderboards/{board}/runs", async (string board, HttpContext ctx) =>
+        {
+            var (player, failure) = await LeaderboardAuth(ctx);
+            if (failure != null) return failure;
+            var (body, tooLarge) = await ReadBody(ctx.Request, leaderboards.MaxBodyBytes, ctx.RequestAborted);
+            if (tooLarge) { metrics.LeaderboardRejected(); return Reject(new Error(LeaderboardErrors.LogTooLarge, "The request is larger than the run limits (leaderboards.maxIntentLogBytes, maxDeckEntries).")); }
+            RunRequest run;
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                var deck = new List<string>();
+                if (root.TryGetProperty("deck", out var d) && d.ValueKind == JsonValueKind.Array) foreach (var e in d.EnumerateArray()) deck.Add(e.GetString());
+                run = new RunRequest
+                {
+                    BoardId = board,
+                    Period = root.GetProperty("period").GetString(),
+                    Seed = ulong.Parse(root.GetProperty("seed").GetString(), NumberStyles.None, CultureInfo.InvariantCulture),
+                    RulesVersion = root.GetProperty("rulesVersion").GetString(),
+                    Deck = deck,
+                    IntentLog = Convert.FromBase64String(root.GetProperty("intentLog").GetString()),
+                    ClaimedScore = root.TryGetProperty("claimedScore", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0
+                };
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException or ArgumentNullException)
+            {
+                metrics.LeaderboardRejected();
+                return Reject(new Error(LeaderboardErrors.Submission, "The body needs period, seed (decimal string), rulesVersion, deck (list of ids), intentLog (base64) and optionally claimedScore."));
+            }
+            var r = await leaderboards.SubmitAsync(player, run, ctx.RequestAborted);
+            if (r.IsFailure) { metrics.LeaderboardRejected(); return Reject(r.Error); }
+            metrics.LeaderboardAccepted();
+            var o = r.Value;
+            return Results.Json(new { accepted = true, stored = o.Stored, rank = o.Rank, score = new { primary = o.Score.Primary, tiebreak = o.Score.Tiebreak, summary = o.Score.Summary.Select(p => new { key = p.Key, value = p.Value }).ToList() }, claimMatches = o.ClaimMatches });
+        });
+
+        app.MapGet("/leaderboards/{board}/entries", async (string board, string period, int? offset, int? limit, HttpContext ctx) =>
+        {
+            if (!leaderboards.Enabled) return Reject(LeaderboardService.DisabledError());
+            var r = await leaderboards.EntriesAsync(board, period ?? leaderboards.CurrentPeriod, ctx.RequestAborted);
+            if (r.IsFailure) return Reject(r.Error);
+            string own = null;
+            if (ctx.Request.Headers.ContainsKey("Authorization"))
+            {
+                var who = await identity.AuthenticateAsync(ctx.Request, ctx.RequestAborted);
+                if (who.IsSuccess) own = who.Value.Value;
+            }
+            int start = Math.Max(0, offset ?? 0), take = Math.Clamp(limit ?? 50, 1, 100);
+            var page = r.Value.Skip(start).Take(take).Select((e, i) => new
+            {
+                rank = start + i + 1,
+                player = LeaderboardService.PublicId(e.Player),
+                own = own != null && e.Player == own,
+                primary = e.Primary,
+                tiebreak = e.Tiebreak,
+                summary = e.Summary.Select(p => new { key = p.Key, value = p.Value }).ToList(),
+                submittedAtUnixMs = e.SubmittedAtUnixMs
+            }).ToList();
+            return Results.Json(new { board, period = period ?? leaderboards.CurrentPeriod, total = r.Value.Count, entries = page });
+        });
+
         app.MapGet("/metrics", () => Results.Json(new
         {
+            leaderboardRunsAccepted = metrics.LeaderboardRunsAccepted,
+            leaderboardRunsRejected = metrics.LeaderboardRunsRejected,
             savesWritten = metrics.SavesWritten,
             savesRejected = metrics.SavesRejected,
             devicesIssued = metrics.DevicesIssued,
@@ -294,7 +391,7 @@ public static class ServiceHost
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.First();
         log.LogInformation("Session service for '{Product}' listening on {Url}, relay on UDP {Port}.", config.ProductId, address, relay.Port);
         var sweeper = new Timer(_ => directory.SweepExpired(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        return new RunningService { App = app, Relay = relay, Router = router, Directory = directory, Metrics = metrics, Chat = chat, Identity = identity, Saves = saves, BaseUrl = address.Replace("0.0.0.0", "127.0.0.1").Replace("[::]", "127.0.0.1"), Sweeper = sweeper };
+        return new RunningService { App = app, Relay = relay, Router = router, Directory = directory, Metrics = metrics, Chat = chat, Identity = identity, Saves = saves, Leaderboards = leaderboards, BaseUrl = address.Replace("0.0.0.0", "127.0.0.1").Replace("[::]", "127.0.0.1"), Sweeper = sweeper };
     }
 
     private static object Ticket(LobbyTicket t, ServiceConfig config, UdpRelay relay) => new
@@ -356,6 +453,15 @@ public static class ServiceHost
     {
         int status = IdentityStatus(error.Code) ?? error.Code switch
         {
+            LeaderboardServiceErrors.Disabled or LeaderboardServiceErrors.BoardUnknown => StatusCodes.Status404NotFound,
+            LeaderboardServiceErrors.Rate => StatusCodes.Status429TooManyRequests,
+            LeaderboardServiceErrors.Busy => StatusCodes.Status503ServiceUnavailable,
+            LeaderboardErrors.LogTooLarge => StatusCodes.Status413PayloadTooLarge,
+            LeaderboardServiceErrors.Timeout => StatusCodes.Status408RequestTimeout,
+            LeaderboardErrors.PeriodInvalid or LeaderboardErrors.Submission or LeaderboardErrors.SeedMismatch or LeaderboardErrors.RulesVersion => StatusCodes.Status400BadRequest,
+            LeaderboardServiceErrors.Rejected => StatusCodes.Status422UnprocessableEntity,
+            var c when c.StartsWith("leaderboard.", StringComparison.Ordinal) => StatusCodes.Status422UnprocessableEntity,
+            LeaderboardServiceErrors.PeriodClosed => StatusCodes.Status409Conflict,
             "svc.lobby.code_unknown" or "svc.lobby.not_member" or "chat.disabled" or "chat.message.unknown" => StatusCodes.Status404NotFound,
             "chat.not_member" => StatusCodes.Status403Forbidden,
             "chat.rate" => StatusCodes.Status429TooManyRequests,

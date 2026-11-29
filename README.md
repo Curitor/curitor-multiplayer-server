@@ -1,8 +1,8 @@
-[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.2.6-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.3.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 > **This is a skeleton, not a server you can deploy as it is.** It is a template that shows the multiplayer scenarios of your Curitor product (lobbies and join codes, relay, a dedicated game server, saves, chat) and lets you do all the preparation and configuration, so that you can later host it on a real server of your own. Deploying it somewhere does not make your game available to players on Steam or anywhere else: for that you still need your game's server build, hosting and operations, your own sign-in and the setup of your platform.
 >
-> **Multiplayer server for the Curitor multiplayer module** (version 0.2.6). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+> **Multiplayer server for the Curitor multiplayer module** (version 0.3.0). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
 > **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
@@ -84,7 +84,7 @@ Without a Unity server build you can still run just the session service: `docker
 | `CURITOR_RELAY_PORT` | `7778` | UDP port of the relay, host and container (the service advertises it to clients) |
 | `CURITOR_GAME_PORT` | `7777` | UDP port of the game server, host and container (`GAME_PORT`) |
 
-Use `docker compose -p <project>` (own containers and network) and keep personal changes in `docker-compose.override.yml` (ignored by git). `smoke/smoke.ps1` and `smoke/e2e.ps1` take `-ComposeProject <name>` and `-ComposeFile <path>` and pass them to every `docker compose` call; `-Containers a,b` (array or one comma-separated string) selects the services to wait for, `-HealthTimeoutSeconds` (smoke, default 120) bounds the wait and a failing `docker compose ps` is reported as FAIL. Point `-BaseUrl` (and `-RelayPort` for smoke) at the ports you chose.
+Use `docker compose -p <project>` (own containers and network) and keep personal changes in `docker-compose.override.yml` (ignored by git). `smoke/smoke.ps1` and `smoke/e2e.ps1` take `-ComposeProject <name>` and `-ComposeFile <path>` and pass them to every `docker compose` call; `-Containers a,b` (array or one comma-separated string) selects the services to wait for, `-HealthTimeoutSeconds` (smoke, default 120) bounds the wait and a failing `docker compose ps` is reported as FAIL. Point `-BaseUrl` at the HTTP port you chose; the smoke test sends its relay packets to the relay the lobby answer announces, so a stack on other ports needs no relay argument (`-RelayHost` and `-RelayPort` override it).
 
 ## 2 From product metadata to `server-config.json`
 
@@ -211,6 +211,40 @@ The device store is a single JSON file rewritten on every change and the save ba
 You do not have to use device tokens. The server asks one interface, `IAuthenticator` (`Protocol/Identity`), who is calling and gets a stable player id or an error code (`auth.missing`, `auth.invalid`, `auth.expired`). Write your own (OIDC/JWT validation, a platform ticket, an account database, or just trust a gateway header), register it with an `IModuleInstaller`, pass the installer to `ServiceHost.StartAsync(config, installers: new[] { new MyAuthInstaller() })` and set `"auth": { "authenticator": "<your StableId>" }`. Everything else (saves, rate limits, deletion of saves) keeps working on the player id you return; `POST /devices` then answers `404` because your system issues the credentials. The client side is the matching `IIdentityProvider` of the identity module. Full guide: the identity module documentation, section "Connect your own auth system".
 
 A working example ships in `SessionService/ExampleAuthenticator.cs`: a fixed list of known secrets, one per player. Try it without writing code: set `CURITOR_EXAMPLE_SECRETS="alice=alice-secret;bob=bob-secret"` and `"auth": { "authenticator": "example.auth.secrets" }`, start the stack, and send `Authorization: Bearer alice-secret`; the saves of that request belong to the player `alice`. The client side is any `IIdentityProvider` that returns the secret as its credential. Use the file as the template for your own authenticator; it is not meant for production (the secrets sit in an environment variable).
+
+## 3c Leaderboards with replay verification (optional, off by default)
+
+For single-player games that want a weekly ranking among players. The server never believes a score a client reports: the client sends the **seed of the week and the log of its moves**, and the server **replays** them with a verifier that comes from your game's rules and enters only the score the replay produces (design: ADR-0018). Off until you switch it on; while off the routes answer `404 lb.disabled`, no state is kept and no file is created. It needs identity (`auth`).
+
+```
+"leaderboards": { "enabled": true, "verifier": "dungeon.run.v1", "boards": ["weekly"], "maxIntentLogBytes": 65536, "submitsPerMinute": 6 }
+```
+
+Set the secret of the weekly seed in the environment, never in a file you share: `CURITOR_leaderboards__seedSecret` (at least 16 characters). The seed of a board and period is the HMAC of that secret over the board id and the period, so a client cannot compute it before the server hands it out.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `leaderboards.enabled` | `false` | Master switch. Needs `auth.authenticator` |
+| `leaderboards.verifier` | empty | Rules version of the verifier that judges new runs. A run that names another version is refused (`lb.rules.mismatch`) |
+| `leaderboards.seedSecret` | empty | Secret of the weekly seed; use the environment variable |
+| `leaderboards.boards` | empty | Board ids this service accepts |
+| `leaderboards.maxIntentLogBytes` | `65536` | Largest move log; checked before anything is parsed or replayed |
+| `leaderboards.maxDeckEntries` | `100` | Largest deck list |
+| `leaderboards.submitsPerMinute` | `6` | Runs per player and minute |
+| `leaderboards.verifyTimeoutSeconds` | `5` | Wall-clock limit of one replay; a run that needs longer is dropped |
+| `leaderboards.maxConcurrentVerifies` | `2` | Replays at the same time |
+| `leaderboards.queueLimit` | `8` | Runs that may wait for a replay slot; more answer `503 lb.busy` |
+| `leaderboards.maxEntriesPerPeriod` | `10000` | Entries kept per board and week (the best ones) |
+
+| Call | Purpose |
+| --- | --- |
+| `GET /leaderboards/{board}/seed` | `{ board, period, seed, rulesVersion, periodStartUnixMs, periodEndUnixMs }`. The period is the current ISO week in UTC (for example `2026-W48`); `seed` is a decimal string |
+| `POST /leaderboards/{board}/runs` | `Authorization: Bearer <token>`. Body `{ "period", "seed", "rulesVersion", "deck": ["id", ...], "intentLog": "<base64>", "claimedScore": 0 }`. Returns `{ accepted, stored, rank, score: { primary, tiebreak, summary }, claimMatches }`. `claimedScore` is only compared (`claimMatches`), never stored |
+| `GET /leaderboards/{board}/entries?period=&offset=&limit=` | Entries best first (`limit` up to 100). A player is shown as a short hash, never as the identity id; with a valid token `own` marks your entry |
+
+The server checks cheap things first and **never replays** a run that fails one of them: board, rate limit, period (only the current week takes runs), size, deck, rules version and seed. Then it replays with a time limit and a queue limit. One entry is kept per player and week, the best one (higher `primary` wins, then higher `tiebreak`). Codes: `lb.disabled`, `lb.board.unknown` (404), `leaderboard.period.invalid`, `leaderboard.submission.invalid`, `leaderboard.seed_mismatch`, `leaderboard.rules_version` (400), `leaderboard.log_too_large` (413), `lb.period.closed` (409), `lb.run.rejected` (422, the verifier's reason; its own code is named in the message) and the verifier's contract codes `leaderboard.*` such as `leaderboard.too_many_steps` (422), `lb.run.timeout` (408), `lb.rate` (429), `lb.busy` (503). The `leaderboard.*` codes are the ones of the leaderboard contract in `Protocol/Core/Leaderboard.cs`. `/metrics` adds `leaderboardRunsAccepted` and `leaderboardRunsRejected`.
+
+**The verifier is yours.** The service knows no game. A verifier implements `IRunVerifier` of the leaderboard contract (`Protocol/Core/Leaderboard.cs`, the same interface your game's offline leaderboard uses, so one verifier serves both): `RulesVersion` and a pure `Verify(RunSubmission)` that replays the run from the seed, deck and move log and returns a `Score` (primary, tiebreak, at most eight summary entries) or an error with the reason. It may use no clock, files, network or randomness besides the seed, and it must count its own steps and fail at a limit. Pass it to `ServiceHost.StartAsync(config, verifiers: new[] { new MyVerifier() })` and set `leaderboards.verifier` to its `RulesVersion`; without a registered verifier the service refuses to start and says so. `ISeedSource` and `ILeaderboardStore` (reference stores: a JSON file per board and week in `data/leaderboards`, and in memory) are replaceable the same way. The test suite uses a small fake verifier that you can copy (`Tests/LeaderboardServiceTests.cs`). Verifier sources of a product go under `Protocol/<product>`.
 
 ## 4 The relay
 
