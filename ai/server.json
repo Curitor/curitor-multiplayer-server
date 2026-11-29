@@ -8,7 +8,9 @@
     "versionFile": "VERSION",
     "tagPrefix": "v",
     "tagEqualsPackageVersion": true,
-    "versionRule": "The tag is the version of the module com.curitor.multiplayer (its package.json, or the VERSION file of a server clone), NOT the version of a product package. Take the module version of the project (Packages/com.curitor.multiplayer/package.json or Assets/Curitor) and check out v<that version>.",
+    "versionRule": "The tag is the version of the module com.curitor.multiplayer, NOT the version of a product package. Read it only from Packages/com.curitor.multiplayer/package.json (or the module folder in Library/PackageCache if it is not embedded), never from a product folder under Assets/Curitor, and check out v<that version>.",
+    "noOrigin": "A clone without an origin remote (git remote -v is empty): do not fetch. Report the version difference, if any, and ask the user which source to use.",
+    "estimates": { "cloneSeconds": 30, "dockerBuildWarmSeconds": 35, "dockerFirstRunMinutes": "3 to 10 depending on the connection (base images are downloaded)", "dotnetFirstRunMinutes": "1 to 3 (packages are restored)" },
     "markerFolder": "SessionService",
     "configFile": "server-config.json",
     "configTemplate": "server-config.example.json",
@@ -16,6 +18,8 @@
     "configCatalogKey": "catalogHash",
     "composeFile": "docker-compose.yml",
     "composeOverride": "docker-compose.override.yml",
+    "composeOverrideNote": "docker compose loads docker-compose.override.yml automatically. If it exists, read it and ask whether to keep it; to start without it pass -f docker-compose.yml explicitly (the smoke script takes -ComposeFile).",
+    "productFolder": "A product is the folder Assets/Curitor/<id> with its package.json; a Hub product entry (HubProductEntry.asset) may exist but is not required.",
     "composeProjectPerProduct": true,
     "services": { "start": "session-service", "gameServer": "game-server" }
   },
@@ -33,7 +37,11 @@
     "stop": "end the dotnet process you started (and only that one)"
   },
   "catalogHash": {
-    "profile": "MultiplayerProfileAsset (search the product's folder); its field productId must equal the product the user chose, else it is another product's profile",
+    "profile": "MultiplayerProfileAsset: any *.asset below the product's folder (Assets/Curitor/<id>, Resources and others) whose m_EditorClassIdentifier is Curitor.Multiplayer::Curitor.Multiplayer.MultiplayerProfileAsset; its field productId must equal the product the user chose, else it is another product's profile",
+    "sourceField": "catalogHashSource",
+    "sourceValues": { "0": "Manual", "1": "FromDefinitions", "2": "FromFactory" },
+    "noProfile": "A product without a profile cannot be matched by clients and server yet. Tell the user in one short text: this product has no multiplayer profile; create one in the Unity editor (Assets > Create > Curitor > Multiplayer > Multiplayer Profile), set its product id, then export the server config from the menu. Offer to continue afterwards; do not write the asset yourself and do not guess a productId or hash.",
+    "order": "The hash comes from the menu export in Unity, the config file only exists after the clone: ask for the export (or the confirmation of a Manual value) in the single plan question, before the clone. If you cannot start Unity yourself, say so and ask the user to run the menu entry and tell you where server-config.json was written.",
     "sources": {
       "FromDefinitions": "no hash is stored anywhere: the menu Curitor > Multiplayer > Export Server Config computes it when it writes server-config.json",
       "FromFactory": "the game's own fingerprint, written by the same menu export",
@@ -55,22 +63,26 @@
     ]
   },
   "environment": {
-    "imagePrefix": { "variable": "CURITOR_IMAGE_PREFIX", "default": "curitor", "note": "set it when other Curitor server images exist, so :latest is not shared" },
+    "imagePrefix": { "variable": "CURITOR_IMAGE_PREFIX", "default": "curitor", "suggest": "the product id in lower case, the same value as the compose project name", "note": "set it whenever any curitor-*-image exists on the machine (docker images), so :latest is not shared; keep the variable set in the same shell for every later compose, smoke, logs and down call of this stack, otherwise they address the default images" },
     "relayPublicHost": { "variable": "CURITOR_service__relayPublicHost", "default": "127.0.0.1", "note": "ask for it only when the user tests on other devices (phones in the same Wi-Fi): the LAN address of this computer; the firewall must allow the ports above" },
     "anyConfigKey": "CURITOR_<key>, nested keys joined with __",
     "secrets": [
       { "variable": "CURITOR_EXAMPLE_SECRETS", "rule": "contains secrets: never print it, never write it into files or reports" }
     ]
   },
+  "knownBehaviour": [
+    "POST /allocations names game-server:<game port> even when no game-server container runs: that is the configured pool entry, not an error and not a sign that a game server is up"
+  ],
   "health": { "path": "/health", "okStatus": 200, "waitSeconds": 120 },
   "checks": {
     "tool": "ai/server-check.ps1",
+    "toolParameters": ["ServerFolder", "SearchFolders", "ProductId", "HttpPort", "RelayPort", "GamePort", "BaseUrl"],
     "runWith": "powershell -NoProfile -File <path> (Windows PowerShell 5.1) or pwsh -NoProfile -File <path> (PowerShell 7 on Windows, macOS, Linux); without PowerShell run the read-only commands of the skill by hand",
     "output": "one JSON object on stdout, schema 1; changes no file and starts nothing; it binds each of the three ports for a moment to see whether it is free, so it is not purely passive (a stack that is starting may briefly miss that moment)",
     "smoke": {
       "script": "smoke/smoke.ps1",
       "needs": "PowerShell",
-      "parameters": ["ProductId", "CatalogHash", "Containers", "ComposeProject", "BaseUrl", "RelayPort", "SkipContainers"],
+      "parameters": ["ProductId", "CatalogHash", "Containers", "ComposeProject", "ComposeFile", "BaseUrl", "RelayPort", "SkipContainers"],
       "withoutPowerShell": "POST /lobbies with a matching handshake must succeed; the same call with a wrong catalogHash must be refused with a reason (repository README, section 3)"
     }
   },

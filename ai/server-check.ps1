@@ -1,16 +1,24 @@
 # Environment check for the agent skill curitor-server-start. Prints ONE JSON object (schema 1) on stdout and changes nothing:
 # no network call, no file written, no container touched. One exception to "purely reading": it binds each of the three ports for a moment
 # to see whether it is free (a stack that is just starting may miss that moment). Works with Windows PowerShell 5.1 and PowerShell 7 (pwsh on Windows, macOS, Linux).
-#   powershell -NoProfile -File ai/server-check.ps1 [-ServerFolder <folder>] [-ProductId <id>] [-HttpPort 8080] [-RelayPort 7778] [-GamePort 7777] [-BaseUrl http://127.0.0.1:8080]
+#   powershell -NoProfile -File ai/server-check.ps1 [-ServerFolder <folder>] [-SearchFolders <folder>,<folder>] [-ProductId <id>] [-HttpPort 8080] [-RelayPort 7778] [-GamePort 7777] [-BaseUrl http://127.0.0.1:8080]
 # Ports default to the facts file next to this script (server.json). Answers per question: found/true/false or free/busy; unknown values are null.
+# Without -ServerFolder the tool looks for server folders (marker folder plus version file) in -SearchFolders, each itself and its direct subfolders; default: the current folder and its parent. They are listed under "candidates".
+# Run it again with -ProductId when the user picks another product (the port block changes). -? or --help prints this text and nothing else.
 param(
     [string]$ServerFolder = '',
+    [string[]]$SearchFolders = @(),
     [string]$ProductId = '',
     [int]$HttpPort = 0,
     [int]$RelayPort = 0,
     [int]$GamePort = 0,
-    [string]$BaseUrl = ''
+    [string]$BaseUrl = '',
+    [Parameter(ValueFromRemainingArguments = $true)]$Rest = @()
 )
+if (@($Rest) -contains '-?' -or @($Rest) -contains '--help' -or @($Rest) -contains '-help') {
+    Get-Content -LiteralPath $PSCommandPath -TotalCount 9 | Where-Object { $_.StartsWith('#') } | ForEach-Object { $_.Substring(1).TrimStart() }
+    exit 0
+}
 $ErrorActionPreference = 'Continue'
 $facts = $null
 $factsPath = Join-Path $PSScriptRoot 'server.json'
@@ -58,8 +66,22 @@ $stacks = Get-Output 'docker' @('compose', 'ls', '--format', 'json')
 $containers = Get-Output 'docker' @('ps', '--format', '{{.Names}}')
 [string[]]$containerList = @()
 if ($containers) { $containerList = @($containers -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
-$stackList = @()
-if ($stacks) { try { $stackList = @($stacks | ConvertFrom-Json | ForEach-Object { $_.Name }) } catch { $stackList = @() } }
+[string[]]$stackList = @()
+if ($stacks) { try { $stackList = @(@($stacks | ConvertFrom-Json) | Where-Object { $_ } | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { $stackList = @() } }
+
+# Server folders near the project: each search folder itself and its direct subfolders that hold the marker folder and the version file.
+if (@($SearchFolders).Count -eq 0) { $SearchFolders = @((Get-Location).Path, (Split-Path (Get-Location).Path -Parent)) }
+$candidates = New-Object System.Collections.Generic.List[object]
+foreach ($sf in @($SearchFolders | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)) {
+    $dirs = @(Get-Item -LiteralPath $sf) + @(Get-ChildItem -LiteralPath $sf -Directory -ErrorAction SilentlyContinue | Select-Object -First 200)
+    foreach ($d in $dirs) {
+        if ((Test-Path -LiteralPath (Join-Path $d.FullName $facts.server.markerFolder)) -and (Test-Path -LiteralPath (Join-Path $d.FullName $facts.server.versionFile))) {
+            if (-not ($candidates | Where-Object { $_.folder -eq $d.FullName })) {
+                $candidates.Add([ordered]@{ folder = $d.FullName; version = (Get-Content -Raw -LiteralPath (Join-Path $d.FullName $facts.server.versionFile)).Trim() })
+            }
+        }
+    }
+}
 
 $server = [ordered]@{ folder = $null; found = $false; version = $null; tag = $null; dirty = $null; dirtyFiles = @(); configExists = $null; configProductId = $null; productMatches = $null; override = $null }
 if ($ServerFolder) {
@@ -115,6 +137,7 @@ $result = [ordered]@{
     knownBlock  = if ($block) { [ordered]@{ productId = $block.productId; http = $block.http; relay = $block.relay; game = $block.game; provenAgainstServer = $block.provenAgainstServer } } else { $null }
     composeStacks = $stackList
     containers  = $containerList
+    candidates  = @($candidates.ToArray())
     server      = $server
     health      = $health
 }
