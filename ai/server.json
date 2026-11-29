@@ -8,6 +8,7 @@
     "versionFile": "VERSION",
     "tagPrefix": "v",
     "tagEqualsPackageVersion": true,
+    "versionRule": "The tag is the version of the module com.curitor.multiplayer (its package.json, or the VERSION file of a server clone), NOT the version of a product package. Take the module version of the project (Packages/com.curitor.multiplayer/package.json or Assets/Curitor) and check out v<that version>.",
     "markerFolder": "SessionService",
     "configFile": "server-config.json",
     "configTemplate": "server-config.example.json",
@@ -22,6 +23,25 @@
     "docker": { "daemon": true, "compose": "v2" },
     "dotnet": { "sdkMajor": 8, "note": "only for running without Docker" }
   },
+  "withoutDocker": {
+    "workingDirectory": "the server folder",
+    "command": "dotnet run --project SessionService -- server-config.json",
+    "relayRunsInSameProcess": true,
+    "ports": "set CURITOR_service__httpPort and CURITOR_service__relayPort (or the keys service.httpPort and service.relayPort in the config) instead of the compose variables; the game server is not part of this way",
+    "smoke": "pass -SkipContainers and -RelayPort <relay port>",
+    "network": "the first dotnet run restores NuGet packages or builds from the network: that is an outside effect and belongs to the plan",
+    "stop": "end the dotnet process you started (and only that one)"
+  },
+  "catalogHash": {
+    "profile": "MultiplayerProfileAsset (search the product's folder); its field productId must equal the product the user chose, else it is another product's profile",
+    "sources": {
+      "FromDefinitions": "no hash is stored anywhere: the menu Curitor > Multiplayer > Export Server Config computes it when it writes server-config.json",
+      "FromFactory": "the game's own fingerprint, written by the same menu export",
+      "Manual": "the profile field manualCatalogHash is used as is and may be out of date: treat it as unverified and prefer the menu export"
+    },
+    "rule": "Use a hash only from a server-config.json that the menu export wrote for this product, or confirm a Manual value with the user. Never compute or invent one. No profile for the product: say the product has no multiplayer profile yet and stop; do not guess a productId or hash."
+  },
+  "templateRule": "If the config template or the compose file differs from the committed version (the user changed it), do not copy the changed file blindly: make the config from the committed version (git show HEAD:server-config.example.json) or ask. An override file or a changed template that switches on chat, saves or authentication: report that to the user, do not silently adopt it.",
   "ports": {
     "http": { "variable": "CURITOR_HTTP_PORT", "default": 8080, "protocol": "tcp", "serves": "HTTP API: /health, /lobbies, /allocations, /metrics" },
     "relay": { "variable": "CURITOR_RELAY_PORT", "default": 7778, "protocol": "udp", "serves": "UDP relay" },
@@ -46,7 +66,7 @@
   "checks": {
     "tool": "ai/server-check.ps1",
     "runWith": "powershell -NoProfile -File <path> (Windows PowerShell 5.1) or pwsh -NoProfile -File <path> (PowerShell 7 on Windows, macOS, Linux); without PowerShell run the read-only commands of the skill by hand",
-    "output": "one JSON object on stdout, schema 1; every question is read only",
+    "output": "one JSON object on stdout, schema 1; changes no file and starts nothing; it binds each of the three ports for a moment to see whether it is free, so it is not purely passive (a stack that is starting may briefly miss that moment)",
     "smoke": {
       "script": "smoke/smoke.ps1",
       "needs": "PowerShell",

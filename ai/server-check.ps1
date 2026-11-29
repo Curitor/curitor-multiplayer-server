@@ -1,5 +1,6 @@
-# Read-only environment check for the agent skill curitor-server-start. Prints ONE JSON object (schema 1) on stdout and changes nothing:
-# no network call, no file written, no container touched. Works with Windows PowerShell 5.1 and PowerShell 7 (pwsh on Windows, macOS, Linux).
+# Environment check for the agent skill curitor-server-start. Prints ONE JSON object (schema 1) on stdout and changes nothing:
+# no network call, no file written, no container touched. One exception to "purely reading": it binds each of the three ports for a moment
+# to see whether it is free (a stack that is just starting may miss that moment). Works with Windows PowerShell 5.1 and PowerShell 7 (pwsh on Windows, macOS, Linux).
 #   powershell -NoProfile -File ai/server-check.ps1 [-ServerFolder <folder>] [-ProductId <id>] [-HttpPort 8080] [-RelayPort 7778] [-GamePort 7777] [-BaseUrl http://127.0.0.1:8080]
 # Ports default to the facts file next to this script (server.json). Answers per question: found/true/false or free/busy; unknown values are null.
 param(
@@ -60,7 +61,7 @@ if ($containers) { $containerList = @($containers -split "`n" | ForEach-Object {
 $stackList = @()
 if ($stacks) { try { $stackList = @($stacks | ConvertFrom-Json | ForEach-Object { $_.Name }) } catch { $stackList = @() } }
 
-$server = [ordered]@{ folder = $null; found = $false; version = $null; tag = $null; dirty = $null; configExists = $null; configProductId = $null; productMatches = $null; override = $null }
+$server = [ordered]@{ folder = $null; found = $false; version = $null; tag = $null; dirty = $null; dirtyFiles = @(); configExists = $null; configProductId = $null; productMatches = $null; override = $null }
 if ($ServerFolder) {
     $server.folder = $ServerFolder
     $marker = Join-Path $ServerFolder $facts.server.markerFolder
@@ -71,7 +72,10 @@ if ($ServerFolder) {
         if (Test-Path -LiteralPath (Join-Path $ServerFolder '.git')) {
             $server.tag = Get-Output 'git' @('-C', $ServerFolder, 'describe', '--tags', '--exact-match')
             $porcelain = Get-Output 'git' @('-C', $ServerFolder, 'status', '--porcelain')
-            if ($null -ne $porcelain) { $server.dirty = ($porcelain.Length -gt 0) }
+            if ($null -ne $porcelain) {
+                $server.dirty = ($porcelain.Length -gt 0)
+                $server.dirtyFiles = @($porcelain -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ } | ForEach-Object { $_ -replace '^\s*\S+\s+', '' })
+            }
         }
         $cfg = Join-Path $ServerFolder $facts.server.configFile
         $server.configExists = [bool](Test-Path -LiteralPath $cfg)
