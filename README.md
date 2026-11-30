@@ -1,12 +1,5 @@
 [![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.3.3-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-> **This is a skeleton, not a server you can deploy as it is.** It is a template that shows the multiplayer scenarios of your Curitor product (lobbies and join codes, relay, a dedicated game server, saves, chat) and lets you do all the preparation and configuration, so that you can later host it on a real server of your own. Deploying it somewhere does not make your game available to players on Steam or anywhere else: for that you still need your game's server build, hosting and operations, your own sign-in and the setup of your platform.
->
-> **Multiplayer server for the Curitor multiplayer module** (version 0.3.3). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
-> The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
-> **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
-> **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
-> Licensed under the MIT License (see `LICENSE`).
 # Multiplayer Server Skeleton
 
 A small, game-neutral server stack that you run yourself. It needs no account and no cloud service.
@@ -23,8 +16,15 @@ A small, game-neutral server stack that you run yourself. It needs no account an
 
 The skeleton contains no game code. Your product customises it only through data: `server-config.json`.
 
-## Contents
+## About this repository
 
+- Version 0.3.3, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
+- Delivered as a Git repository next to the package: update with `git pull`, extend it like any .NET project, run it yourself.
+- `Protocol/` holds the engine-free protocol, chat and identity sources that client and server share.
+- Chat (3a), online saves (3b) and leaderboards (3c) are included and off by default.
+- MIT License, see `LICENSE`.
+
+## Contents
 | File | Purpose |
 | --- | --- |
 | `SessionService/` | Session service and relay. Uses only the .NET SDK, no NuGet packages. Compiles the module's own protocol sources, so client and server share one protocol |
