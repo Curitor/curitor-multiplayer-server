@@ -101,6 +101,9 @@ public static class ServiceHost
         var metrics = new ServiceMetrics();
         var router = new RelayRouter(new RelayLimits { MaxPacketBytes = s.RelayMaxPacketBytes, PacketsPerSecond = s.RelayPacketsPerSecond, BurstPackets = s.RelayBurstPackets }, metrics);
         var relay = new UdpRelay(router, s.BindAddress, s.RelayPort);
+        WebApplication app = null;
+        try
+        {
         var directory = new LobbyDirectory(config, time, router, codeGenerator);
         var pool = allocator as StaticPoolAllocator ?? (allocator == null ? new StaticPoolAllocator(s.AllocationPool) : null);
         allocator ??= pool;
@@ -112,7 +115,7 @@ public static class ServiceHost
         builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         builder.WebHost.UseUrls("http://" + s.BindAddress + ":" + s.HttpPort);
-        var app = builder.Build();
+        app = builder.Build();
         var log = app.Logger;
         var started = time.GetTimestamp();
 
@@ -392,6 +395,14 @@ public static class ServiceHost
         log.LogInformation("Session service for '{Product}' listening on {Url}, relay on UDP {Port}.", config.ProductId, address, relay.Port);
         var sweeper = new Timer(_ => directory.SweepExpired(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
         return new RunningService { App = app, Relay = relay, Router = router, Directory = directory, Metrics = metrics, Chat = chat, Identity = identity, Saves = saves, Leaderboards = leaderboards, BaseUrl = address.Replace("0.0.0.0", "127.0.0.1").Replace("[::]", "127.0.0.1"), Sweeper = sweeper };
+        }
+        catch
+        {
+            // A start that fails (port in use, missing verifier, bad authenticator) must not keep the relay socket or the HTTP host: the next start on the same ports has to work.
+            relay.Dispose();
+            if (app != null) { try { await app.StopAsync(); } catch (Exception) { } await app.DisposeAsync(); }
+            throw;
+        }
     }
 
     private static object Ticket(LobbyTicket t, ServiceConfig config, UdpRelay relay) => new

@@ -15,7 +15,7 @@ namespace Curitor.SessionService;
 public sealed class LeaderboardsSection
 {
     public bool Enabled { get; set; }
-    /// <summary>RulesVersion of the verifier that judges new runs (for example "dungeon.run.v1"). Register the verifier with ServiceHost.StartAsync(verifiers: ...).</summary>
+    /// <summary>RulesVersion of the verifier that judges new runs (for example "mygame.run.v1"). Register the verifier with ServiceHost.StartAsync(verifiers: ...).</summary>
     public string Verifier { get; set; } = "";
     /// <summary>Secret for the weekly seed (HMAC). Set it with the environment variable CURITOR_leaderboards__seedSecret, never in a file you share.</summary>
     public string SeedSecret { get; set; } = "";

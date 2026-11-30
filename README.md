@@ -1,8 +1,8 @@
-[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.3.2-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.3.3-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 > **This is a skeleton, not a server you can deploy as it is.** It is a template that shows the multiplayer scenarios of your Curitor product (lobbies and join codes, relay, a dedicated game server, saves, chat) and lets you do all the preparation and configuration, so that you can later host it on a real server of your own. Deploying it somewhere does not make your game available to players on Steam or anywhere else: for that you still need your game's server build, hosting and operations, your own sign-in and the setup of your platform.
 >
-> **Multiplayer server for the Curitor multiplayer module** (version 0.3.2). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
+> **Multiplayer server for the Curitor multiplayer module** (version 0.3.3). Delivered as a Git repository next to the Unity package: update it with `git pull`, extend it like any .NET project (for example with your own services), run it yourself.
 > The `Protocol/` folder holds the engine-free protocol sources of the module and the rules of the chat module (`Protocol/Chat`); use the server version that matches your game version (tags carry the package version).
 > **Chat is included but off by default**: it only runs with `"chat": { "enabled": true }` in `server-config.json` (see section 3a below) and needs this server.
 > **Online saves are included but off by default** (`"saves": { "enabled": false }`): identity (`Protocol/Identity`, your own auth system plugs in there) and save slots are described in section 3b. They keep data in the `data` folder (a Docker volume in the compose file).
@@ -217,7 +217,7 @@ A working example ships in `SessionService/ExampleAuthenticator.cs`: a fixed lis
 For single-player games that want a weekly ranking among players. The server never believes a score a client reports: the client sends the **seed of the week and the log of its moves**, and the server **replays** them with a verifier that comes from your game's rules and enters only the score the replay produces (design: ADR-0018). Off until you switch it on; while off the routes answer `404 lb.disabled`, no state is kept and no file is created. It needs identity (`auth`).
 
 ```
-"leaderboards": { "enabled": true, "verifier": "dungeon.run.v1", "boards": ["weekly"], "maxIntentLogBytes": 65536, "submitsPerMinute": 6 }
+"leaderboards": { "enabled": true, "verifier": "mygame.run.v1", "boards": ["weekly"], "maxIntentLogBytes": 65536, "submitsPerMinute": 6 }
 ```
 
 Set the secret of the weekly seed in the environment, never in a file you share: `CURITOR_leaderboards__seedSecret` (at least 16 characters). The seed of a board and period is the HMAC of that secret over the board id and the period, so a client cannot compute it before the server hands it out.

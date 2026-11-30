@@ -138,7 +138,7 @@ namespace Curitor.Core.Abstractions
         public StableId BoardId { get; }
         public string Period { get; }
         public ulong Seed { get; }
-        /// <summary>The rule set the run was played with, for example <c>dungeon.run.v1</c>.</summary>
+        /// <summary>The rule set the run was played with, for example <c>mygame.run.v1</c>.</summary>
         public string RulesVersion { get; }
         public IReadOnlyList<StableId> Deck { get; }
         /// <summary>Compact binary log of the player's decisions in a product-defined format. Treat as read-only.</summary>

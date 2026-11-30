@@ -157,7 +157,7 @@ public sealed class ServiceConfig
         if (lb.Enabled)
         {
             if (!a.Enabled) errors.Add("leaderboards.enabled needs an identity: set auth.authenticator to \"device-token\" (reference) or the id of your own authenticator.");
-            if (!Curitor.Core.Abstractions.StableId.IsValid(lb.Verifier ?? "")) errors.Add("leaderboards.verifier must be the rules version (a valid id) of a verifier you register, for example \"dungeon.run.v1\".");
+            if (!Curitor.Core.Abstractions.StableId.IsValid(lb.Verifier ?? "")) errors.Add("leaderboards.verifier must be the rules version (a valid id) of a verifier you register, for example \"mygame.run.v1\".");
             if (string.IsNullOrWhiteSpace(lb.SeedSecret) || lb.SeedSecret.Length < 16) errors.Add("leaderboards.seedSecret needs at least 16 characters. Set it with the environment variable CURITOR_leaderboards__seedSecret.");
             if (lb.Boards == null || lb.Boards.Count == 0) errors.Add("leaderboards.boards is empty. List the board ids your game uses.");
             else foreach (var board in lb.Boards) if (!Curitor.Core.Abstractions.StableId.IsValid(board)) errors.Add("leaderboards.boards entry '" + board + "' is not a valid id. Use lowercase letters, digits, '.', '_' or '-', starting with a letter.");
