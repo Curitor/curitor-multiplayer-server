@@ -57,7 +57,7 @@ curl -X POST http://localhost:8080/lobbies -H "content-type: application/json" ^
 
 With Docker (session service, relay and one game server). Verified on Windows with Docker Desktop (Linux engine) and Unity 6000.3.9f1 with the module "Linux Dedicated Server Build Support":
 
-1. Build the game server in batch mode (about 75 seconds once the project is imported; the menu **Curitor > Multiplayer > Build Dedicated Server (Linux)** does the same). The output folder must be `Server~/build`; the executable is `Server.x86_64`. Without `-curitorScene` the empty server scene of the package is used, because `DedicatedServerEntry` starts the server on its own:
+1. Build the game server in batch mode (about 75 seconds once the project is imported; the menu **Curitor > [your product] > Tools > Multiplayer > Build Dedicated Server (Linux)** does the same). The output folder must be `Server~/build`; the executable is `Server.x86_64`. Without `-curitorScene` the empty server scene of the package is used, because `DedicatedServerEntry` starts the server on its own:
 
    ```
    Unity.exe -batchmode -nographics -quit -projectPath <your project> ^

@@ -8,7 +8,7 @@
     "versionFile": "VERSION",
     "tagPrefix": "v",
     "tagEqualsPackageVersion": true,
-    "versionRule": "The tag is the version of the module com.curitor.multiplayer, NOT the version of a product package. Read it only from Packages/com.curitor.multiplayer/package.json (or the module folder in Library/PackageCache if it is not embedded), never from a product folder under Assets/Curitor, and check out v<that version>.",
+    "versionRule": "The tag is the version of the module com.curitor.multiplayer, NOT the version of a product package. Read it from Packages/com.curitor.multiplayer/package.json (or the module folder in Library/PackageCache if it is not embedded) or, in a project with an installed Curitor product, from the entry com.curitor.multiplayer in Assets/Curitor/Shared/modules.json; never from a product folder under Assets/Curitor, and check out v<that version>.",
     "noOrigin": "A clone without an origin remote (git remote -v is empty): do not fetch. Report the version difference, if any, and ask the user which source to use.",
     "estimates": { "cloneSeconds": 30, "dockerBuildWarmSeconds": 35, "dockerFirstRunMinutes": "3 to 10 depending on the connection (base images are downloaded)", "dotnetFirstRunMinutes": "1 to 3 (packages are restored)" },
     "markerFolder": "SessionService",
@@ -19,14 +19,14 @@
     "composeFile": "docker-compose.yml",
     "composeOverride": "docker-compose.override.yml",
     "composeOverrideNote": "docker compose loads docker-compose.override.yml automatically. If it exists, read it and ask whether to keep it; to start without it pass -f docker-compose.yml explicitly (the smoke script takes -ComposeFile).",
-    "productFolder": "A product is the folder Assets/Curitor/<id> with its package.json; a Hub product entry (HubProductEntry.asset) may exist but is not required.",
+    "productFolder": "A product is a folder Assets/Curitor/<id> with its Hub/PROVENANCE.json (fields product and version); the folder Assets/Curitor/Shared is the shared module set, not a product. A Hub product entry (HubProductEntry.asset) may exist but is not required.",
     "composeProjectPerProduct": true,
     "services": { "start": "session-service", "gameServer": "game-server" },
     "stopCommand": "docker compose -p <product-id> down",
     "dockerfile": "SessionService/Dockerfile (the compose file builds it; the image is <image prefix>-session-service)",
     "dataVolume": "<product-id>_curitor-data (compose project name + curitor-data), mounted at /app/data",
     "stopNote": "down keeps the data volume <product-id>_curitor-data (saves, device hashes, leaderboards) and the images. Add -v only if the user wants the data volume deleted, or remove it later with docker volume rm <product-id>_curitor-data. The own image (<image prefix>-session-service) stays until the user removes it with docker rmi; never remove images or volumes you did not create.",
-    "checkToolPath": "ai/server-check.ps1 in the module com.curitor.multiplayer (Packages/com.curitor.multiplayer/ai/ when embedded, else Library/PackageCache/com.curitor.multiplayer@<version>/ai/) and in the server repository. Run it with the Unity project folder as the working directory, and again after the clone (clone state, config, dirty files).",
+    "checkToolPath": "ai/server-check.ps1 in the module com.curitor.multiplayer (Packages/com.curitor.multiplayer/ai/ when embedded, else Library/PackageCache/com.curitor.multiplayer@<version>/ai/, in an installed product Assets/Curitor/Shared/com.curitor.multiplayer/ai/) and in the server repository. Run it with the Unity project folder as the working directory, and again after the clone (clone state, config, dirty files).",
     "windowsPowerShellNote": "Windows PowerShell 5.1 prints git's progress lines (clone, checkout) from stderr as red error text, and git says 'detached HEAD' after checking out a tag. Both are normal when the exit code is 0."
   },
   "requires": {
@@ -47,11 +47,11 @@
     "sourceField": "catalogHashSource",
     "sourceValues": { "0": "Manual", "1": "FromDefinitions", "2": "FromFactory" },
     "exportDialog": "The menu opens a save dialog (suggested name server-config.json); the user chooses the folder. Ask them to save it into the server folder, or to tell you the path, and read productId and catalogHash from that file. A confirmed Manual hash may go straight into the config instead.",
-    "noProfile": "A product without a profile cannot be matched by clients and server yet. Tell the user in one short text: this product has no multiplayer profile; create one in the Unity editor (Assets > Create > Curitor > Multiplayer > Multiplayer Profile), set its product id, then export the server config from the menu. Offer to continue afterwards; do not write the asset yourself and do not guess a productId or hash.",
+    "noProfile": "A product without a profile cannot be matched by clients and server yet. Tell the user in one short text: this product has no multiplayer profile; create one in the Unity editor (Assets > Create > Curitor > <product name> > Multiplayer > Multiplayer Profile), set its product id, then export the server config from the menu. Offer to continue afterwards; do not write the asset yourself and do not guess a productId or hash.",
     "manualWithoutUnity": "Source Manual and Unity cannot be started for the export: continue with the Manual value the user confirms (or the one in the profile), and write 'catalog hash unconfirmed (not exported from Unity)' into the final report. Never stop only for this, never invent a value.",
     "order": "The hash comes from the menu export in Unity, the config file only exists after the clone: ask for the export (or the confirmation of a Manual value) in the single plan question, before the clone. If you cannot start Unity yourself, say so and ask the user to run the menu entry and tell you where server-config.json was written.",
     "sources": {
-      "FromDefinitions": "no hash is stored anywhere: the menu Curitor > Multiplayer > Export Server Config computes it when it writes server-config.json",
+      "FromDefinitions": "no hash is stored anywhere: the menu Curitor > <product name> > Tools > Multiplayer > Export Server Config computes it when it writes server-config.json",
       "FromFactory": "the game's own fingerprint, written by the same menu export",
       "Manual": "the profile field manualCatalogHash is used as is and may be out of date: treat it as unverified and prefer the menu export"
     },
@@ -96,7 +96,7 @@
   },
   "gameServer": {
     "optional": true,
-    "buildMenu": "Curitor > Multiplayer > Build Dedicated Server (Linux)",
+    "buildMenu": "Curitor > <product name> > Tools > Multiplayer > Build Dedicated Server (Linux)",
     "buildFolder": "Server~/build",
     "executable": "Server.x86_64",
     "unityModule": "Linux Dedicated Server Build Support"
