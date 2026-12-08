@@ -6,6 +6,7 @@
   "regionLabel": "eu-central",
   "joinCodePolicy": "required",
   "authMode": "off",
+  "difficultyId": "",
   "server": {
     "snapshotEveryTicks": 1,
     "idleTimeoutSeconds": 15,

@@ -1,4 +1,4 @@
-[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.3.3-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.4.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 # Multiplayer Server Skeleton
 
@@ -18,7 +18,7 @@ The skeleton contains no game code. Your product customises it only through data
 
 ## About this repository
 
-- Version 0.3.3, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
+- Version 0.4.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
 - Delivered as a Git repository next to the package: update with `git pull`, extend it like any .NET project, run it yourself.
 - `Protocol/` holds the engine-free protocol, chat and identity sources that client and server share.
 - Chat (3a), online saves (3b) and leaderboards (3c) are included and off by default.
