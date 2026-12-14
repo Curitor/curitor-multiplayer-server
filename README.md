@@ -1,24 +1,116 @@
-[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-1f6feb)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-1a7f45)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.4.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-25463d)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-25463d)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.5.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-25463d)](LICENSE)
 
-# Multiplayer Server Skeleton
+# Curitor Multiplayer Server
 
-A small, game-neutral server stack that you run yourself. It needs no account and no cloud service.
+**One self-hosted service. Add the online features your game needs.**
 
-| Part | What it does |
-| --- | --- |
-| **Session service** (`SessionService/`, .NET 8) | Lobbies, join codes, version and catalog handshake, allocation of a dedicated game server, health and metrics |
-| **Relay** (inside the session service, UDP) | Forwards datagrams between the host of a lobby and its clients when a direct connection fails behind NAT |
-| **Game server** (`Dockerfile`) | Your Unity Linux Dedicated Server build in a container. The server is the authority; only a dedicated server writes rankings and online currency |
+[Quick start](#quick-start) · [Optional features](#choose-your-features) · [Technical reference](#technical-reference) · [Server docs](https://curitor.github.io/curitor-multiplayer-server/)
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/architecture-en-compact.svg">
+  <img src="docs/assets/architecture-en.svg" alt="An offline-first Unity game connects to an optional self-hosted server. The server contains lobbies, an optional game plugin and optional player services." width="1200">
+</picture>
+
+The Unity game works offline. For online play, a product's **game plugin and exported content run inside this .NET service** alongside the lobby. Plugin-based games do not need a separate Unity server build.
 
 ## What this is, and what it is not
 
-**This is a skeleton, not a server you can deploy as it is.** It is a template that shows the multiplayer scenarios of your Curitor product (lobbies and join codes, relay, a dedicated game server, saves, chat) and lets you do all the preparation and configuration, so that you can later host it on a real server of your own. Deploying it somewhere does not make your game available to players on Steam or anywhere else: for that you still need your game's server build, hosting and operations, your own sign-in and the setup of your platform.
+> [!NOTE]
+> This is a skeleton, not a server you can deploy as it is. It does not publish your game on Steam or anywhere else. You provide configuration, hosting, production operations and any platform/account integration you need.
 
-The skeleton contains no game code. Your product customises it only through data: `server-config.json`.
+## Quick start
+
+### 1. Bring your game's plugin
+
+Use **Export Server Plugin…** in your Curitor product's Unity tools. Export into this repository's `plugins/` folder; keep the plugin, its dependencies and content together. Follow the product's guide for its exact files.
+
+### 2. Prepare the configuration
+
+Copy `server-config.example.json` to `server-config.json`. Apply the configuration lines printed by the exporter, including the matching product id, catalog hash and `games` settings. Game rooms are off until enabled. A service without a game plugin can still provide lobbies and the optional player services below.
+
+### 3. Start the service
+
+With the **.NET 8 SDK**, from the repository root:
+
+```shell
+dotnet run --project SessionService -- server-config.json
+```
+
+Open [localhost:8080/health](http://localhost:8080/health), then use the server address in your game. Health confirms that the service is running; joining and playing a match additionally checks your plugin and content.
+
+<details>
+<summary><strong>Prefer Docker?</strong> Run only the session-service container for plugin-based games.</summary>
+
+Mount `./plugins:/app/plugins:ro` by enabling that line in `docker-compose.yml`, then start:
+
+```shell
+docker compose up -d --build session-service
+```
+
+Use a normal service restart after changing its config or plugin. For another device, set `games.publicHost` to the reachable LAN/public address and expose the configured UDP room ports. The hosting reference below explains relay addresses and the legacy separate-server alternative.
+
+</details>
+
+## Choose your features
+
+| Capability | Default in the example config | Add when you need… |
+| --- | --- | --- |
+| Lobbies & join codes | Included | Finding and joining a session. |
+| Game-plugin rooms | Off | Server-authoritative matches using your product's plugin and content. |
+| Lobby chat | Off | Messages between lobby members; uses the lobby ticket. |
+| Player identity | Device-token reference | A stable player id; replace the reference with your own authentication. |
+| Online saves | Off | Player save slots with revision checks; requires identity. |
+| Verified leaderboards | Off | Server-verified run results; requires identity and a game-specific replay verifier. |
+
+**A game-hosting plugin and a leaderboard verifier have different jobs.** The first runs matches; the second replays submitted runs. Enable and configure each only if your game uses it.
+
+<details>
+<summary><strong>Communication, without the protocol detail</strong></summary>
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/communication-en-compact.svg">
+  <img src="docs/assets/communication-en.svg" alt="HTTP for lobby and player services; UDP for live match commands, state and events." width="1200">
+</picture>
+
+[Routes, tickets and transport behaviour](#technical-reference) stay in the reference below.
+
+</details>
+
+<details>
+<summary><strong>Sessions and load, at a glance</strong></summary>
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/sessions-load-en-compact.svg">
+  <img src="docs/assets/sessions-load-en.svg" alt="Room capacity, network buffers and catch-up work have explicit limits. One scheduling loop serves all rooms." width="1200">
+</picture>
+
+- Full game-room capacity is refused; it is not an allocation waiting queue.
+- Buffer and catch-up limits are not a guarantee of fixed per-tick CPU work under sustained traffic. Heavy plugins can delay other rooms.
+- A full reliable send window returns a queue-full error. Reliable game events drained by the host are not automatically retried after a failed enqueue; monitor event failures.
+- Optional leaderboard replay verification has its own bounded queue and timeout. It is separate from live game-room scheduling.
+
+[Limits, overload behaviour and room lifetime](#technical-reference) are documented separately from the architecture overview.
+
+</details>
+
+## What you run yourself
+
+- **Hosting:** start locally, then choose your own machine, VPS or container host.
+- **Operations:** plan TLS, firewall rules, backups, monitoring and updates.
+- **Integrations:** use your own identity, storage or allocation implementation behind the existing interfaces.
+
+There is no hosted Curitor account or cloud service you must subscribe to. Keep client, server, plugin and catalog versions compatible.
+
+## Technical reference
+
+Open only the topic you need. The existing commands, API routes and extension contracts remain here.
+
+<details>
+<summary><strong>Project layout</strong></summary>
 
 ## About this repository
 
-- Version 0.4.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
+- Version 0.5.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
 - Delivered as a Git repository next to the package: update with `git pull`, extend it like any .NET project, run it yourself.
 - `Protocol/` holds the engine-free protocol, chat and identity sources that client and server share.
 - Chat (3a), online saves (3b) and leaderboards (3c) are included and off by default.
@@ -37,7 +129,14 @@ The skeleton contains no game code. Your product customises it only through data
 | `SessionService/Dockerfile` | Session service image |
 | `server-config.example.json` | All settings as data. **Copy it to `server-config.json` first**: the `Dockerfile` copies `server-config.json` into the image and the build fails without it |
 
+</details>
+
+<details>
+<summary><strong>Local commands, Docker and the separate Unity server alternative</strong></summary>
+
 ## 1 Start locally in a few minutes
+
+The following commands are retained as a technical reference. The full-stack Docker instructions and historical timings in this section concern the **separate Unity dedicated-server alternative**, not the plugin quick start above.
 
 Without Docker (needs the .NET 8 SDK):
 
@@ -57,7 +156,7 @@ curl -X POST http://localhost:8080/lobbies -H "content-type: application/json" ^
 
 With Docker (session service, relay and one game server). Verified on Windows with Docker Desktop (Linux engine) and Unity 6000.3.9f1 with the module "Linux Dedicated Server Build Support":
 
-1. Build the game server in batch mode (about 75 seconds once the project is imported; the menu **Curitor > [your product] > Tools > Multiplayer > Build Dedicated Server (Linux)** does the same). The output folder must be `Server~/build`; the executable is `Server.x86_64`. Without `-curitorScene` the empty server scene of the package is used, because `DedicatedServerEntry` starts the server on its own:
+1. Build the game server in batch mode (about 75 seconds once the project is imported; the menu **Tools > Curitor > [your product] > Tools > Multiplayer > Build Dedicated Server (Linux)** does the same). The output folder must be `Server~/build`; the executable is `Server.x86_64`. Without `-curitorScene` the empty server scene of the package is used, because `DedicatedServerEntry` starts the server on its own:
 
    ```
    Unity.exe -batchmode -nographics -quit -projectPath <your project> ^
@@ -86,6 +185,11 @@ Without a Unity server build you can still run just the session service: `docker
 
 Use `docker compose -p <project>` (own containers and network) and keep personal changes in `docker-compose.override.yml` (ignored by git). `smoke/smoke.ps1` and `smoke/e2e.ps1` take `-ComposeProject <name>` and `-ComposeFile <path>` and pass them to every `docker compose` call; `-Containers a,b` (array or one comma-separated string) selects the services to wait for, `-HealthTimeoutSeconds` (smoke, default 120) bounds the wait and a failing `docker compose ps` is reported as FAIL. Point `-BaseUrl` at the HTTP port you chose; the smoke test sends its relay packets to the relay the lobby answer announces, so a stack on other ports needs no relay argument (`-RelayHost` and `-RelayPort` override it).
 
+</details>
+
+<details>
+<summary><strong>Configuration and product metadata</strong></summary>
+
 ## 2 From product metadata to `server-config.json`
 
 You do not write the config by hand. The product owns a **MultiplayerProfileAsset** (create it from the Curitor menu; the mask validates it). The build menu exports it as `server-config.json`:
@@ -109,6 +213,11 @@ You do not write the config by hand. The product owns a **MultiplayerProfileAsse
 
 Hosting settings (ports, relay address, join code length, lobby lifetime, game server pool) live in the `service` section. Every key can also be set by an environment variable with the prefix `CURITOR_`; nested keys use a double underscore, for example `CURITOR_service__relayPublicHost`. Keep secrets out of the image and out of the file; pass them as environment variables.
 
+</details>
+
+<details>
+<summary><strong>Lobby HTTP API</strong></summary>
+
 ## 3 The HTTP API
 
 | Call | Purpose |
@@ -118,10 +227,16 @@ Hosting settings (ports, relay address, join code length, lobby lifetime, game s
 | `POST /lobbies/join` | Join by `joinCode` with a `handshake`. Refused with the reason when product, protocol range or catalog differ, or the lobby is full |
 | `POST /lobbies/{sessionId}/leave` | Leave with the `relayToken`. When the host leaves, the lobby closes |
 | `GET /lobbies` | Public lobbies of this product |
-| `POST /allocations` | The host asks for a dedicated game server from the pool. Body: `sessionId`, `relayToken` |
+| `GET /lobbies/{sessionId}` | What a member of the lobby may know, so that guests learn where the game is without being pushed to. Header `X-Relay-Token`. Returns `sessionId`, `slot` (the own seat), `playerCount`, `maxPlayers` and `allocation`: `null` until the host has asked for a game server, then `{ allocationId, host, port, options }` (the host's options as sent). Counts as activity, so a lobby whose members keep asking does not expire. `404 svc.lobby.not_member` when the lobby has closed or expired |
+| `POST /allocations` | The host asks for a game server: a room hosted by the service itself when a game plugin serves the product (section 4a), otherwise a dedicated server from the pool. Body: `sessionId`, `relayToken`, optional `options` (text, at most 256 characters, `key=value;key=value` by convention, passed to the game plugin, for example the track) |
 | `GET /metrics` | Players, lobbies, relay bytes, dropped packets by reason |
 
 Errors have the shape `{ "error": { "code": "...", "message": "..." } }`; the message names the fix.
+
+</details>
+
+<details>
+<summary><strong>Lobby chat: routes, limits and privacy</strong></summary>
 
 ## 3a Chat (optional, off by default)
 
@@ -153,9 +268,14 @@ The identity is the lobby ticket (`sessionId` and `relayToken`); no account is n
 
 The rules (length, rate limit, filter, duplicates, buffer) are the chat module's own `LocalChat`, compiled into the service from `Protocol/Chat`, so the offline adapter and the server follow the same rules.
 
+</details>
+
+<details>
+<summary><strong>Identity, online saves and your own authentication</strong></summary>
+
 ## 3b Identity and online saves (optional, off by default)
 
-Two optional features share the same process and HTTP port: **identity** (who is calling?) and **save slots** (opaque, versioned documents per player, for the save store of your game). Both are off until you switch them on; while off, the routes answer `404` with a hint, no state is kept and **no file is created**.
+Identity and save slots share the same process and HTTP port. The supplied example config enables the device-token reference authenticator, while save slots are off by default. You can set `auth.authenticator` to `off` when identity is not needed. Disabled features answer `404` with a hint and keep no feature state.
 
 ```
 "auth":  { "authenticator": "device-token", "tokenLifetimeSeconds": 0, "issuePerMinute": 10 },
@@ -212,9 +332,14 @@ You do not have to use device tokens. The server asks one interface, `IAuthentic
 
 A working example ships in `SessionService/ExampleAuthenticator.cs`: a fixed list of known secrets, one per player. Try it without writing code: set `CURITOR_EXAMPLE_SECRETS="alice=alice-secret;bob=bob-secret"` and `"auth": { "authenticator": "example.auth.secrets" }`, start the stack, and send `Authorization: Bearer alice-secret`; the saves of that request belong to the player `alice`. The client side is any `IIdentityProvider` that returns the secret as its credential. Use the file as the template for your own authenticator; it is not meant for production (the secrets sit in an environment variable).
 
+</details>
+
+<details>
+<summary><strong>Verified leaderboards and replay verifier plugins</strong></summary>
+
 ## 3c Leaderboards with replay verification (optional, off by default)
 
-For single-player games that want a weekly ranking among players. The server never believes a score a client reports: the client sends the **seed of the week and the log of its moves**, and the server **replays** them with a verifier that comes from your game's rules and enters only the score the replay produces (design: ADR-0018). Off until you switch it on; while off the routes answer `404 lb.disabled`, no state is kept and no file is created. It needs identity (`auth`).
+For single-player games that want a weekly ranking among players. The server never believes a score a client reports: the client sends the **seed of the week and the log of its moves**, and the server **replays** them with a verifier that comes from your game's rules and enters only the score the replay produces (design: ADR-0018). A Curitor template that has such a ranking ships its verifier plugin ready to use, with an Editor menu **Export Server Plugin...** that copies it into `plugins/` and shows the config line (see the template's GitBook); the text below is for a verifier of your own game. Off until you switch it on; while off the routes answer `404 lb.disabled`, no state is kept and no file is created. It needs identity (`auth`).
 
 ```
 "leaderboards": { "enabled": true, "verifier": "mygame.run.v1", "boards": ["weekly"], "maxIntentLogBytes": 65536, "submitsPerMinute": 6 }
@@ -248,15 +373,51 @@ The server checks cheap things first and **never replays** a run that fails one 
 
 **Loading your verifier without changing the server.** List the assembly in `leaderboards.verifierAssemblies`, for example `"verifierAssemblies": ["plugins/MyGame.Verifier.dll"]`, and copy the dll with its dependencies into the `plugins` folder next to `server-config.json` (in Docker, mount it: `./plugins:/app/plugins:ro` in `docker-compose.yml`). The service loads exactly the files you list, only from that folder (nothing is scanned or downloaded), finds the classes that implement `IRunVerifier` (a public static `Create()` or a public parameterless constructor), registers them and logs the SHA-256 of each file. Set `leaderboards.verifier` to the `RulesVersion` of the one that judges new runs. A listed file that is missing, outside the folder, not loadable or without a verifier stops the start with the reason. **A plugin runs with the rights of the service**: list only assemblies you built or trust. Your verifier project references `Curitor.SessionService.dll` for the contract types.
 
+</details>
+
+<details>
+<summary><strong>Relay transport</strong></summary>
+
 ## 4 The relay
 
 Datagram format: byte 0 is the kind (1 bind, 2 data, 3 bind acknowledgement), byte 1 the slot, the rest is your payload. A member sends one bind datagram with its relay token, then data. Clients reach the host, the host reaches one slot or all clients (slot 255). The relay never reads payloads, forwards only inside one lobby, drops packets above `relayMaxPacketBytes` and drops excess packets per client (token bucket from `relayPacketsPerSecond` and `relayBurstPackets`). Forwarding allocates no memory per packet.
 
 Open the relay port for **UDP** and the HTTP port for **TCP** in your firewall. Put the HTTP port behind a TLS proxy if it is reachable from the internet.
 
+</details>
+
+<details>
+<summary><strong>Game-hosting plugins and room limits</strong></summary>
+
+## 4a Hosting games in the service (optional, off by default)
+
+Instead of a separate game server per match, the service can run game simulations itself, in its own process, next to lobbies, relay, saves, leaderboards and chat. This is still part of the skeleton described at the top: it shows the scenario and gives you the hook. The service knows no game; the game comes from your project as a **game plugin**. A Curitor template that hosts its game here ships that plugin ready to use, with an Editor menu **Export Server Plugin...** that copies it into `plugins/` (see the template's GitBook); the text below is for a game plugin of your own.
+
+How it works: `POST /allocations` for a product that has a game plugin starts a **room**: its own UDP port from `games.portFirst` to `games.portLast`, a `UdpTransport` in server mode, the module's `ServerHost` and a new game from your plugin. The response is the usual `{ allocationId, host, port }` (`host` is `games.publicHost`). Your Unity client connects with the same UDP transport and `ClientHost` that the module ships. When the lobby closes (the host leaves or the lobby expires) the room stops and its port is free again. Products without a plugin, and every allocation while `games.enabled` is `false`, still use `service.allocationPool` (the dedicated servers above); the two can run side by side.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `games.enabled` | `false` | Off: nothing is loaded or bound |
+| `games.assemblies` | `[]` | Game plugin dlls as `"plugins/<file>.dll"` (same rules as `leaderboards.verifierAssemblies`: only listed files, only from the `plugins` folder, SHA-256 logged) |
+| `games.bindAddress` | `0.0.0.0` | Address of the room sockets |
+| `games.publicHost` | `127.0.0.1` | Host name or IP that players use to reach a room; set it behind a container or NAT mapping |
+| `games.portFirst`, `games.portLast` | `7800`, `7899` | UDP ports for rooms (open them in your firewall). `portFirst` 0 lets the system pick a free port per room (tests) |
+| `games.maxRooms` | `16` | Rooms at the same time; more answer `503 svc.alloc.rooms_full`. The range must hold at least this many ports |
+
+**Your game plugin.** Implement `IGamePlugin` (`Curitor.SessionService.dll`) and the module's engine-free `IServerGame` in your own project: `ProductId` (the product id of `server-config.json`), `CatalogHash`, `TickRate`, `MaxClients`, optional `SnapshotEveryTicks` and `IdleTimeoutTicks`, and `Create(AllocationRequest)`, which returns a new game for each room. The service checks at start that the game's product id and catalog hash match the plugin and that the settings are valid, so a wrong plugin fails then, with the reason. Set `productId` and `catalogHash` in `server-config.json` to the same values. Alternatively pass the plugins in code: `ServiceHost.StartAsync(config, games: ...)`. `Tests/PluginSample/SampleGame.cs` is a toy plugin.
+
+**Options of an allocation.** `POST /allocations` takes an optional `options` text (at most 256 characters, no control characters, `key=value;key=value` by convention). The service does not read it: `AllocationRequest.Options` carries it to `Create`, and `AllocationOptions.TryGet(request.Options, "track", out var track)` reads one key (keys are not case-sensitive, values are trimmed, the first of a repeated key wins). The plugin decides what it means and refuses what it does not know by throwing with the fix; the allocation then answers `svc.alloc.game_failed` with that text and no room starts. Without `options` the plugin falls back to its default, so hosts that send nothing keep working.
+
+Limits to know: one thread ticks all rooms, so a game must not block and must stay cheap per tick; the service does not spread rooms over machines (for that use the dedicated pool or your own fleet behind `IGameServerAllocator`); `/metrics` shows `gameRoomsActive`. A plugin runs with the rights of the service: list only assemblies you built or trust.
+
+</details>
+
+<details>
+<summary><strong>Hosting beyond your own computer</strong></summary>
+
 ## 5 Migrating from local to your own hosting
 
-The stack is plain containers, so every step is the same stack on a bigger machine.
+Plugin-based products run the session-service container plus their exported plugin/content. Set `games.publicHost` to the address players can reach and expose the configured room UDP port range. The two-image examples below are the supported **separate dedicated-server alternative**; they are not required for plugin-based products.
 
 **Phones in the same Wi-Fi.** Set `CURITOR_service__relayPublicHost` to the LAN address of the computer before `docker compose up` (PowerShell: `$env:CURITOR_service__relayPublicHost = '192.168.0.12'`), allow TCP 8080 and UDP 7778 (and 7777 for the game server) in the firewall, and point the game at `http://<that address>:8080`. The default `127.0.0.1` only works on the same computer, because the lobby hands this address to every client.
 
@@ -266,9 +427,19 @@ The stack is plain containers, so every step is the same stack on a bigger machi
 
 **Orchestrators and game server fleets.** The session service asks an allocation port (`IGameServerAllocator`) for a game server. The skeleton ships a static pool (`service.allocationPool`). To use a fleet, implement the interface (`AllocateAsync`, `ReleaseAsync`) against your orchestrator's API and pass it to `ServiceHost.StartAsync`. The game and the HTTP API do not change.
 
+</details>
+
+<details>
+<summary><strong>Updating compatible clients, content and plugins</strong></summary>
+
 ## 6 Updating
 
-Clients and servers must run the same protocol and the same catalog. After each game update rebuild the game server, set the new `catalogHash`, and restart with `docker compose up -d --build`. A client with another version or catalog is refused at join with a clear reason, so a forgotten update never causes silent desyncs.
+Clients and servers must run the same protocol and the same catalog. After a plugin-based game update, export its plugin and content again, apply the matching product/catalog settings and restart the service. In the separate-server alternative, rebuild that game server and restart its container. A client with another version or catalog is refused at join with a clear reason, so a forgotten update never causes silent desyncs.
+
+</details>
+
+<details>
+<summary><strong>Production responsibilities</strong></summary>
 
 ## 7 What you operate yourself
 
@@ -281,11 +452,21 @@ You run the stack, so you are responsible for:
 - costs of the machines and traffic: the relay carries the traffic of every relayed match;
 - keeping server and clients on the same version.
 
-The skeleton does not include accounts, rankings, purchases, fleet management or client-side anti-cheat. Fairness relies on the server being the authority.
+The template includes optional identity adapters and verified leaderboards. It does not provide a production account system, purchase validation, fleet management or client-side anti-cheat. Fairness relies on server-side validation and the game rules or verifier you supply.
+
+</details>
+
+<details>
+<summary><strong>Checks and smoke tests</strong></summary>
 
 ## 8 Checks
 
 Once the stack runs, `powershell -File smoke/smoke.ps1` is the check of the whole service side (section 1, step 4). Section 9 adds the check from a real game client.
+
+</details>
+
+<details>
+<summary><strong>Unity diagnostic stack tests — not a game-plugin gameplay test</strong></summary>
 
 ## 9 Check a running stack from Unity (diagnostics mode)
 
@@ -313,6 +494,10 @@ Settings of the test (environment variables): `CURITOR_E2E_URL` (default `http:/
 
 Leave the diagnostics mode off in production. It adds no game rules, but it answers pings and sends synthetic data to every client that passes the handshake.
 
+</details>
+
+<details>
+<summary><strong>Optional AI setup helper</strong></summary>
 
 ## 10 AI helper skill (optional)
 
@@ -322,3 +507,5 @@ This repository ships with an AI helper skill, `curitor-server-start`, that guid
 - The skill reads its values (ports, variable names, health path, smoke test, port block per product) from `ai/server.json` and does not hard-code them. `ai/server-check.ps1` answers its read-only questions as one JSON object (`powershell -NoProfile -File ai/server-check.ps1`, or `pwsh` on macOS and Linux); it changes nothing.
 - Your own notes for the skill go into `LOCAL.md` next to its `SKILL.md`; updates never touch that file. Use your own prefix for your own skills (`curitor-` is reserved).
 - Operating, updates, firewall and costs beyond a local test remain yours.
+
+</details>

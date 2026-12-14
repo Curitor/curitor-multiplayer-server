@@ -77,6 +77,27 @@ public sealed class ChatSection
 }
 
 /// <summary>
+/// Games the service hosts itself (section "games", see <see cref="IGamePlugin"/> and GameHosting.cs). Off by default: with it off nothing is loaded or bound and
+/// allocations come from <c>service.allocationPool</c> only. When on, a lobby's allocation for a product with a game plugin starts a room in this process
+/// (its own UDP port from portFirst to portLast); other products still use the pool.
+/// </summary>
+public sealed class GamesSection
+{
+    public bool Enabled { get; set; }
+    /// <summary>Game plugin assemblies to load, as "plugins/&lt;file&gt;.dll" (see <see cref="GamePlugins"/>). Empty: you pass <see cref="IGamePlugin"/>s in code with ServiceHost.StartAsync(games: ...).</summary>
+    public List<string> Assemblies { get; set; } = new();
+    /// <summary>Address the room sockets bind to.</summary>
+    public string BindAddress { get; set; } = "0.0.0.0";
+    /// <summary>Host name or IP that clients use to reach a room (what the allocation returns). Set it when the service runs behind a container or NAT mapping.</summary>
+    public string PublicHost { get; set; } = "127.0.0.1";
+    /// <summary>First UDP port of the room range. 0 lets the system pick a free port for every room (tests); then portLast is ignored.</summary>
+    public int PortFirst { get; set; } = 7800;
+    public int PortLast { get; set; } = 7899;
+    /// <summary>Rooms (running matches) at the same time.</summary>
+    public int MaxRooms { get; set; } = 16;
+}
+
+/// <summary>
 /// Settings as data. Product keys come from the product's MultiplayerProfileAsset export; the "service" section holds hosting settings.
 /// Every key can be overridden by an environment variable with the prefix CURITOR_ (nested keys use a double underscore, e.g. CURITOR_service__httpPort).
 /// </summary>
@@ -95,6 +116,7 @@ public sealed class ServiceConfig
     public AuthSection Auth { get; set; } = new();
     public SavesSection Saves { get; set; } = new();
     public LeaderboardsSection Leaderboards { get; set; } = new();
+    public GamesSection Games { get; set; } = new();
 
     public uint ProductHash => ProductIds.Hash(ProductId);
 
@@ -168,6 +190,19 @@ public sealed class ServiceConfig
             if (lb.MaxConcurrentVerifies < 1 || lb.MaxConcurrentVerifies > 64) errors.Add("leaderboards.maxConcurrentVerifies must be between 1 and 64.");
             if (lb.QueueLimit < 0 || lb.QueueLimit > 10000) errors.Add("leaderboards.queueLimit must be between 0 and 10000.");
             if (lb.MaxEntriesPerPeriod < 1) errors.Add("leaderboards.maxEntriesPerPeriod must be positive.");
+        }
+        var g = Games ?? new GamesSection();
+        if (g.Enabled)
+        {
+            if (!System.Net.IPAddress.TryParse(g.BindAddress ?? "", out _)) errors.Add("games.bindAddress '" + g.BindAddress + "' is not an IP address. Use 0.0.0.0 for all interfaces.");
+            if (string.IsNullOrWhiteSpace(g.PublicHost)) errors.Add("games.publicHost is empty. Set the host name or IP that players use to reach this service.");
+            if (g.MaxRooms < 1 || g.MaxRooms > 1000) errors.Add("games.maxRooms must be between 1 and 1000.");
+            if (g.PortFirst < 0 || g.PortFirst > 65535) errors.Add("games.portFirst must be 0 (system picks) or a port from 1 to 65535.");
+            else if (g.PortFirst > 0)
+            {
+                if (g.PortLast < g.PortFirst || g.PortLast > 65535) errors.Add("games.portLast must be between games.portFirst and 65535.");
+                else if (g.PortLast - g.PortFirst + 1 < g.MaxRooms) errors.Add("games.portFirst..portLast holds " + (g.PortLast - g.PortFirst + 1) + " ports but games.maxRooms is " + g.MaxRooms + ". Widen the range or lower maxRooms.");
+            }
         }
         if ((a.Enabled || sv.Enabled || lb.Enabled) && string.IsNullOrWhiteSpace(s.DataFolder)) errors.Add("service.dataFolder is empty. Set a folder (in Docker, the mounted volume, for example /app/data).");
         return errors;

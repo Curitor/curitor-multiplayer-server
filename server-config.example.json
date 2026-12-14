@@ -48,6 +48,15 @@
     "queueLimit": 8,
     "maxEntriesPerPeriod": 10000
   },
+  "games": {
+    "enabled": false,
+    "assemblies": [],
+    "bindAddress": "0.0.0.0",
+    "publicHost": "127.0.0.1",
+    "portFirst": 7800,
+    "portLast": 7899,
+    "maxRooms": 16
+  },
   "service": {
     "dataFolder": "data",
     "httpPort": 8080,

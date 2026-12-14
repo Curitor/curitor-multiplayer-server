@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790" role="img" aria-labelledby="title desc" xml:lang="en">
+<title id="title">Two channels. One server.</title>
+<desc id="desc">HTTP for lobby/player services, UDP for live match commands and state. Lobby tickets and game-room handshakes are separate steps.</desc>
+<rect width="1200" height="790" fill="#faf7ed"/>
+<text x="32" y="75" font-family="Arial, Helvetica, sans-serif" font-size="48" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="1136">Two channels. One server.</text>
+<text x="32" y="119" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="1136">Setup and live play use different channels.</text>
+<rect x="32" y="210" width="260" height="430" rx="16" fill="#fffdf7" stroke="#25463d" stroke-width="2"/>
+<text x="56" y="265" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="212">Unity game</text>
+<g transform="translate(108 342) scale(1.8)" stroke="#25463d" stroke-width="2.5" fill="none" stroke-linecap="round"><rect x="2" y="10" width="52" height="32" rx="12"/><path d="M13 26h14m-7-7v14"/><circle cx="39" cy="22" r="2"/><circle cx="45" cy="30" r="2"/></g>
+<text x="56" y="550" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="212">Client modules</text>
+<rect x="908" y="210" width="260" height="430" rx="16" fill="#e6edda" stroke="#25463d" stroke-width="2"/>
+<text x="932" y="265" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="212">Your server</text>
+<g transform="translate(984 342) scale(1.8)" stroke="#25463d" stroke-width="2.5" fill="none" stroke-linecap="round"><rect x="4" y="4" width="48" height="18" rx="5"/><rect x="4" y="30" width="48" height="18" rx="5"/><path d="M13 13h20m-20 26h20"/><circle cx="43" cy="13" r="1"/><circle cx="43" cy="39" r="1"/></g>
+<text x="932" y="550" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="212">.NET service</text>
+<path d="M300 320L336 320" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M327 313l9 7-9 7 M309 313l-9 7 9 7" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M864 320L900 320" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M891 313l9 7-9 7 M873 313l-9 7 9 7" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M300 530L336 530" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M327 523l9 7-9 7 M309 523l-9 7 9 7" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M864 530L900 530" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<path d="M891 523l9 7-9 7 M873 523l-9 7 9 7" stroke="#25463d" stroke-width="2.5" fill="none"/>
+<rect x="344" y="230" width="512" height="180" rx="14" fill="#faf7ed" stroke="#adc0a6" stroke-width="2"/>
+<text x="366" y="265" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#52675e" text-anchor="start">HTTP</text>
+<text x="366" y="307" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="468">Setup &amp; player services</text>
+<text x="366" y="346" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="468">Lobby · join codes</text>
+<text x="366" y="377" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="468">Chat · identity · saves · rankings</text>
+<rect x="344" y="440" width="512" height="180" rx="14" fill="#faf7ed" stroke="#adc0a6" stroke-width="2"/>
+<text x="366" y="475" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#52675e" text-anchor="start">UDP</text>
+<text x="366" y="517" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="468">Live match</text>
+<text x="366" y="556" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="468">Commands to the server</text>
+<text x="366" y="587" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="468">State &amp; events to the game</text>
+<text x="600" y="680" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#25463d" text-anchor="middle" data-max-width="1136">Lobby and game room each check version and content.</text>
+<text x="600" y="725" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" fill="#25463d" text-anchor="middle" data-max-width="1136">The HTTP lobby ticket and UDP handshake are separate steps.</text>
+</svg>

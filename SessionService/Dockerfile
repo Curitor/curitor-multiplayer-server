@@ -17,7 +17,8 @@ VOLUME ["/app/data"]
 # Settings come from /app/server-config.json (mounted) and CURITOR_ environment variables. No secrets in the image.
 ENV CURITOR_CONFIG=/app/server-config.json \
     CURITOR_service__bindAddress=0.0.0.0
-EXPOSE 8080/tcp 7778/udp
+# 7800-7899/udp: game rooms hosted in the service (games section, default port range)
+EXPOSE 8080/tcp 7778/udp 7800-7899/udp
 
 # The image runs as the non-root user "app" that Microsoft ships in the base image.
 USER app

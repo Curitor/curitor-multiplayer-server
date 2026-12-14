@@ -5,6 +5,8 @@ namespace Curitor.SessionService;
 
 public sealed record LobbyTicket(string SessionId, string JoinCode, int Slot, string RelayToken, long ExpiresAtUnix);
 
+public sealed record LobbyMemberState(string SessionId, int Slot, int PlayerCount, int MaxPlayers);
+
 public sealed record LobbySummary(string SessionId, string Name, string JoinCode, int PlayerCount, int MaxPlayers, uint ProductId);
 
 /// <summary>
@@ -125,6 +127,27 @@ public sealed class LobbyDirectory
                 entry.Members.Remove(token);
                 _relay.RemoveMember(token);
                 return Result.Success();
+            }
+        }
+        finally { Raise(closed); }
+    }
+
+    /// <summary>
+    /// What a member of a live lobby may know: its own slot and how many players the lobby holds. Counts as activity, so a lobby whose members still ask for its state does not expire.
+    /// Fails with <c>svc.lobby.not_member</c> for an unknown lobby or token (the lobby closed or expired).
+    /// </summary>
+    public Result<LobbyMemberState> GetState(string sessionId, string relayToken)
+    {
+        var closed = new List<string>();
+        try
+        {
+            lock (_gate)
+            {
+                Sweep(closed);
+                if (!_byId.TryGetValue(sessionId ?? string.Empty, out var entry) || !RelayToken.TryParse(relayToken, out var token) || !entry.Members.TryGetValue(token, out int slot))
+                    return Result<LobbyMemberState>.Failure("svc.lobby.not_member", "The session or relay token is unknown. The lobby may have closed or expired.");
+                Touch(entry);
+                return Result<LobbyMemberState>.Success(new LobbyMemberState(entry.SessionId, slot, entry.Lobby.PlayerCount, entry.Lobby.Config.MaxPlayers));
             }
         }
         finally { Raise(closed); }

@@ -40,7 +40,15 @@ if (config.Leaderboards.Enabled && config.Leaderboards.VerifierAssemblies.Count 
     if (loaded.IsFailure) { Console.Error.WriteLine("Config error: " + loaded.Error.Message); return 2; }
     verifiers = loaded.Value;
 }
-await using var service = await ServiceHost.StartAsync(config, installers: example == null ? null : new[] { example }, verifiers: verifiers);
+// Games the service hosts itself (games.enabled, games.assemblies, see GameHosting.cs); only the listed files from the plugins folder are loaded.
+List<IGamePlugin> games = null;
+if (config.Games.Enabled && config.Games.Assemblies.Count > 0)
+{
+    var loadedGames = GamePlugins.Load(config.Games.Assemblies, Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".", config, Console.WriteLine);
+    if (loadedGames.IsFailure) { Console.Error.WriteLine("Config error: " + loadedGames.Error.Message); return 2; }
+    games = loadedGames.Value;
+}
+await using var service = await ServiceHost.StartAsync(config, installers: example == null ? null : new[] { example }, verifiers: verifiers, games: games);
 var stop = new TaskCompletionSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.TrySetResult(); };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.TrySetResult();

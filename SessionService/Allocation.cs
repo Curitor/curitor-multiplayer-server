@@ -2,7 +2,47 @@ using Curitor.Core.Abstractions;
 
 namespace Curitor.SessionService;
 
-public sealed record AllocationRequest(string SessionId, uint ProductId, string Region);
+/// <summary>
+/// What the host of a lobby asked for. <see cref="Options"/> is optional free text from the host (POST /allocations field "options", at most <see cref="AllocationOptions.MaxLength"/> characters,
+/// <c>key=value;key=value</c> by convention, read with <see cref="AllocationOptions.TryGet"/>); the service passes it on untouched to the game plugin, which decides what it means (a track, a mode) and refuses what it does not know.
+/// </summary>
+public sealed record AllocationRequest(string SessionId, uint ProductId, string Region, string Options)
+{
+    public AllocationRequest(string sessionId, uint productId, string region) : this(sessionId, productId, region, null) { }
+}
+
+/// <summary>Reads the <c>key=value;key=value</c> convention of <see cref="AllocationRequest.Options"/>. Keys and values are trimmed, keys compare case-insensitively, the first of a repeated key wins.</summary>
+public static class AllocationOptions
+{
+    public const int MaxLength = 256;
+    public const string ErrorCode = "svc.alloc.options";
+
+    /// <summary>False with the reason when the text is too long or holds control characters.</summary>
+    public static bool IsValid(string options, out string problem)
+    {
+        problem = null;
+        if (string.IsNullOrEmpty(options)) return true;
+        if (options.Length > MaxLength) { problem = "The allocation options are " + options.Length + " characters long; at most " + MaxLength + " are allowed. Shorten them."; return false; }
+        foreach (char c in options)
+            if (char.IsControl(c)) { problem = "The allocation options hold a control character. Use plain text like track=track.city.downtown."; return false; }
+        return true;
+    }
+
+    public static bool TryGet(string options, string key, out string value)
+    {
+        value = null;
+        if (string.IsNullOrEmpty(options) || string.IsNullOrEmpty(key)) return false;
+        foreach (string part in options.Split(';'))
+        {
+            int eq = part.IndexOf('=');
+            if (eq <= 0) continue;
+            if (!string.Equals(part.Substring(0, eq).Trim(), key, StringComparison.OrdinalIgnoreCase)) continue;
+            value = part.Substring(eq + 1).Trim();
+            return true;
+        }
+        return false;
+    }
+}
 
 public sealed record GameServerAllocation(string AllocationId, string Host, int Port);
 

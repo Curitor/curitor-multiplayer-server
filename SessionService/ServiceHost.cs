@@ -55,6 +55,8 @@ public sealed class AllocateDto
 {
     public string SessionId { get; set; }
     public string RelayToken { get; set; }
+    /// <summary>Optional, at most 256 characters, handed to the game plugin (see <see cref="AllocationRequest.Options"/>).</summary>
+    public string Options { get; set; }
 }
 
 /// <summary>A started service: HTTP API plus UDP relay. Dispose to stop both.</summary>
@@ -69,6 +71,8 @@ public sealed class RunningService : IAsyncDisposable
     public IdentityService Identity { get; init; }
     public SaveService Saves { get; init; }
     public LeaderboardService Leaderboards { get; init; }
+    /// <summary>The in-process game rooms; null unless games.enabled.</summary>
+    public InProcessGameAllocator Games { get; init; }
     public string BaseUrl { get; init; }
     public int RelayPort => Relay.Port;
     internal Timer Sweeper { get; init; }
@@ -76,6 +80,7 @@ public sealed class RunningService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Sweeper?.Dispose();
+        Games?.Dispose();
         Relay.Dispose();
         await App.StopAsync();
         await App.DisposeAsync();
@@ -90,9 +95,10 @@ public static class ServiceHost
     /// <param name="verifiers">Run verifiers of your product(s) (ADR-0018); leaderboards.verifier names the rules version that judges new runs.</param>
     /// <param name="leaderboardStore">Replaces the file store of the leaderboards (ILeaderboardStore extension point).</param>
     /// <param name="seedSource">Replaces the HMAC seed source (ISeedSource extension point).</param>
+    /// <param name="games">Game plugins the service hosts in-process; used only with games.enabled. A lobby of a product with a plugin gets a room here, other products the dedicated pool.</param>
     public static async Task<RunningService> StartAsync(ServiceConfig config, TimeProvider time = null, IGameServerAllocator allocator = null, Func<string> codeGenerator = null,
         IEnumerable<IModuleInstaller> installers = null, ISaveBackend saveBackend = null, IDeviceTokenStore deviceTokenStore = null,
-        IEnumerable<IRunVerifier> verifiers = null, ILeaderboardStore leaderboardStore = null, ISeedSource seedSource = null)
+        IEnumerable<IRunVerifier> verifiers = null, ILeaderboardStore leaderboardStore = null, ISeedSource seedSource = null, IEnumerable<IGamePlugin> games = null)
     {
         var errors = config.Validate();
         if (errors.Count > 0) throw new InvalidOperationException("server-config.json is not usable:\n- " + string.Join("\n- ", errors));
@@ -102,12 +108,24 @@ public static class ServiceHost
         var router = new RelayRouter(new RelayLimits { MaxPacketBytes = s.RelayMaxPacketBytes, PacketsPerSecond = s.RelayPacketsPerSecond, BurstPackets = s.RelayBurstPackets }, metrics);
         var relay = new UdpRelay(router, s.BindAddress, s.RelayPort);
         WebApplication app = null;
+        InProcessGameAllocator gameRooms = null;
         try
         {
         var directory = new LobbyDirectory(config, time, router, codeGenerator);
         var pool = allocator as StaticPoolAllocator ?? (allocator == null ? new StaticPoolAllocator(s.AllocationPool) : null);
         allocator ??= pool;
+
+        if (config.Games.Enabled)
+        {
+            var plugins = (games ?? Array.Empty<IGamePlugin>()).ToList();
+            if (plugins.Count == 0) throw new InvalidOperationException("games.enabled is true but no game plugin is registered. List your game dll in games.assemblies (plugins/<file>.dll) or pass IGamePlugins to ServiceHost.StartAsync(games: ...).");
+            var check = GamePlugins.Validate(plugins, config);
+            if (check.IsFailure) throw new InvalidOperationException(check.Error.Message);
+            gameRooms = new InProcessGameAllocator(plugins, config, Console.WriteLine);
+            allocator = new GameAllocatorChain(gameRooms, allocator);
+        }
         var allocations = new Dictionary<string, GameServerAllocation>();
+        var allocationOptions = new Dictionary<string, string>();   // the host's options per lobby, shown to the members with the allocation (GET /lobbies/{sessionId})
         var allocLock = new object();
 
         var builder = WebApplication.CreateSlimBuilder();
@@ -159,7 +177,7 @@ public static class ServiceHost
         directory.LobbyClosed += sessionId =>
         {
             GameServerAllocation a;
-            lock (allocLock) { if (!allocations.Remove(sessionId, out a)) return; }
+            lock (allocLock) { allocationOptions.Remove(sessionId); if (!allocations.Remove(sessionId, out a)) return; }
             _ = allocator.ReleaseAsync(a.AllocationId, CancellationToken.None);
         };
 
@@ -191,11 +209,35 @@ public static class ServiceHost
         {
             if (body == null || !directory.IsHost(body.SessionId, body.RelayToken))
                 return Reject(new Error("svc.alloc.not_host", "Only the host of a lobby may request a game server. Send the sessionId and the host's relayToken."));
+            if (!AllocationOptions.IsValid(body.Options, out var optionsProblem)) return BadRequest(AllocationOptions.ErrorCode, optionsProblem);
             lock (allocLock) { if (allocations.TryGetValue(body.SessionId, out var existing)) return Results.Json(existing); }
-            var r = await allocator.AllocateAsync(new AllocationRequest(body.SessionId, config.ProductHash, config.RegionLabel), ct);
+            var r = await allocator.AllocateAsync(new AllocationRequest(body.SessionId, config.ProductHash, config.RegionLabel, string.IsNullOrWhiteSpace(body.Options) ? null : body.Options), ct);
             if (r.IsFailure) return Reject(r.Error);
-            lock (allocLock) allocations[body.SessionId] = r.Value;
+            lock (allocLock)
+            {
+                allocations[body.SessionId] = r.Value;
+                if (!string.IsNullOrWhiteSpace(body.Options)) allocationOptions[body.SessionId] = body.Options;
+            }
             return Results.Json(r.Value);
+        });
+
+        // A member (host or guest) reads the lobby: its own slot, the player count and, once the host has asked for a game server, where to connect. Members poll this instead of being pushed to.
+        app.MapGet("/lobbies/{sessionId}", (string sessionId, HttpRequest req) =>
+        {
+            var r = directory.GetState(sessionId, req.Headers[RelayTokenHeader].FirstOrDefault());
+            if (r.IsFailure) return Reject(r.Error);
+            GameServerAllocation a;
+            string options = null;
+            lock (allocLock) { allocations.TryGetValue(sessionId, out a); allocationOptions.TryGetValue(sessionId, out options); }
+            var m = r.Value;
+            return Results.Json(new
+            {
+                sessionId = m.SessionId,
+                slot = m.Slot,
+                playerCount = m.PlayerCount,
+                maxPlayers = m.MaxPlayers,
+                allocation = a == null ? null : (object)new { allocationId = a.AllocationId, host = a.Host, port = a.Port, options }
+            });
         });
 
         app.MapPost("/chat/{sessionId}/messages", (string sessionId, HttpRequest req, ChatSendDto body = null) =>
@@ -386,7 +428,8 @@ public static class ServiceHost
             droppedRateLimited = metrics.DroppedRateLimited,
             droppedUnknown = metrics.DroppedUnknown,
             droppedMalformed = metrics.DroppedMalformed,
-            allocationsActive = pool?.Active ?? 0
+            allocationsActive = pool?.Active ?? 0,
+            gameRoomsActive = gameRooms?.Active ?? 0
         }));
 
         await app.StartAsync();
@@ -394,12 +437,13 @@ public static class ServiceHost
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.First();
         log.LogInformation("Session service for '{Product}' listening on {Url}, relay on UDP {Port}.", config.ProductId, address, relay.Port);
         var sweeper = new Timer(_ => directory.SweepExpired(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        return new RunningService { App = app, Relay = relay, Router = router, Directory = directory, Metrics = metrics, Chat = chat, Identity = identity, Saves = saves, Leaderboards = leaderboards, BaseUrl = address.Replace("0.0.0.0", "127.0.0.1").Replace("[::]", "127.0.0.1"), Sweeper = sweeper };
+        return new RunningService { App = app, Relay = relay, Router = router, Directory = directory, Metrics = metrics, Chat = chat, Identity = identity, Saves = saves, Leaderboards = leaderboards, Games = gameRooms, BaseUrl = address.Replace("0.0.0.0", "127.0.0.1").Replace("[::]", "127.0.0.1"), Sweeper = sweeper };
         }
         catch
         {
             // A start that fails (port in use, missing verifier, bad authenticator) must not keep the relay socket or the HTTP host: the next start on the same ports has to work.
             relay.Dispose();
+            gameRooms?.Dispose();
             if (app != null) { try { await app.StopAsync(); } catch (Exception) { } await app.DisposeAsync(); }
             throw;
         }
@@ -478,7 +522,8 @@ public static class ServiceHost
             "chat.rate" => StatusCodes.Status429TooManyRequests,
             "chat.too_long" or "chat.filtered" or "chat.empty" or "chat.invalid" or "chat.quick.unknown" => StatusCodes.Status400BadRequest,
             "chat.duplicate" => StatusCodes.Status409Conflict,
-            "svc.alloc.exhausted" or "svc.alloc.no_pool" or "svc.lobby.limit" => StatusCodes.Status503ServiceUnavailable,
+            "svc.alloc.exhausted" or "svc.alloc.no_pool" or "svc.lobby.limit" or InProcessGameAllocator.RoomsFull or InProcessGameAllocator.NoPort => StatusCodes.Status503ServiceUnavailable,
+            InProcessGameAllocator.GameFailed => StatusCodes.Status500InternalServerError,
             "svc.alloc.not_host" => StatusCodes.Status403Forbidden,
             "svc.lobby.max_players" => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status409Conflict

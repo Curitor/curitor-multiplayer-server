@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="880" viewBox="0 0 1200 880" role="img" aria-labelledby="title desc" xml:lang="en">
+<title id="title">Rooms, buffers and ticks.</title>
+<desc id="desc">Room capacity, network buffers and catch-up work are bounded. Full allocations and reliable sends can be refused; unreliable buffers replace oldest data. One scheduler services all rooms; closing a lobby frees its room.</desc>
+<rect width="1200" height="880" fill="#faf7ed"/>
+<text x="32" y="75" font-family="Arial, Helvetica, sans-serif" font-size="48" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="1136">Rooms, buffers and ticks.</text>
+<text x="32" y="119" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="1136">Explicit limits instead of endless queues.</text>
+<rect x="32" y="200" width="360" height="420" rx="16" fill="#fffdf7" stroke="#25463d" stroke-width="2"/>
+<rect x="60" y="230" width="36" height="30" rx="6" fill="#e6edda" stroke="#adc0a6" stroke-width="2"/>
+<rect x="106" y="230" width="36" height="30" rx="6" fill="#e6edda" stroke="#adc0a6" stroke-width="2"/>
+<rect x="152" y="230" width="36" height="30" rx="6" fill="#e6edda" stroke="#adc0a6" stroke-width="2"/>
+<path d="M60 276h128" stroke="#25463d" stroke-width="3"/>
+<text x="56" y="325" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="312">Session capacity</text>
+<text x="56" y="376" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Room &amp; player limits</text>
+<text x="56" y="415" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Full: allocation refused</text>
+<text x="56" y="454" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">No room-allocation queue</text>
+<rect x="420" y="200" width="360" height="420" rx="16" fill="#fffdf7" stroke="#25463d" stroke-width="2"/>
+<rect x="448" y="232" width="32" height="42" rx="5" fill="#e6edda" stroke="#adc0a6" stroke-width="2"/>
+<rect x="490" y="232" width="32" height="42" rx="5" fill="#e6edda" stroke="#adc0a6" stroke-width="2"/>
+<rect x="532" y="232" width="32" height="42" rx="5" fill="#faf7ed" stroke="#adc0a6" stroke-width="2"/>
+<path d="M582 228v52" stroke="#25463d" stroke-width="3"/>
+<text x="444" y="325" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="312">Traffic &amp; buffers</text>
+<text x="444" y="376" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Commands: rate checked</text>
+<text x="444" y="415" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Unreliable: oldest replaced</text>
+<text x="444" y="454" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Reliable queue full:</text>
+<text x="444" y="493" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">send is refused</text>
+<rect x="808" y="200" width="360" height="420" rx="16" fill="#fffdf7" stroke="#25463d" stroke-width="2"/>
+<g fill="none" stroke="#25463d" stroke-width="3"><circle cx="870" cy="255" r="26"/><path d="M870 237v18l13 8"/></g>
+<text x="832" y="325" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#25463d" text-anchor="start" data-max-width="312">Tick scheduling</text>
+<text x="832" y="376" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">One loop for all rooms</text>
+<text x="832" y="415" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Tick rate per game plugin</text>
+<text x="832" y="454" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#25463d" text-anchor="start" data-max-width="312">Catch-up work is capped</text>
+<rect x="32" y="648" width="1136" height="88" rx="14" fill="#e6edda" stroke="#adc0a6" stroke-width="2"/>
+<text x="600" y="700" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#25463d" text-anchor="middle" data-max-width="1088">Closing a lobby stops its room and frees the UDP port.</text>
+<text x="600" y="792" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" fill="#25463d" text-anchor="middle" data-max-width="1136">No automatic multi-machine scaling. Heavy plugins can delay other rooms.</text>
+<text x="600" y="838" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#52675e" text-anchor="middle" data-max-width="1136">Buffer and tick limits do not guarantee fixed work under sustained traffic.</text>
+</svg>
