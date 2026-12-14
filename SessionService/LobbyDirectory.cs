@@ -38,8 +38,12 @@ public sealed class LobbyDirectory
     /// <summary>Raised (outside the lock) when a lobby ends, with its session id.</summary>
     public event Action<string> LobbyClosed;
 
-    public LobbyDirectory(ServiceConfig config, TimeProvider time, IRelayRegistry relay, Func<string> codeGenerator = null)
+    private readonly Func<uint, IEnumerable<ulong>> _extraHashes;
+
+    /// <param name="extraCatalogHashes">Optional: catalog hashes, besides the configured one, that a lobby of the given product id may use (reported by game plugins). Null = only the configured hash.</param>
+    public LobbyDirectory(ServiceConfig config, TimeProvider time, IRelayRegistry relay, Func<string> codeGenerator = null, Func<uint, IEnumerable<ulong>> extraCatalogHashes = null)
     {
+        _extraHashes = extraCatalogHashes;
         _config = config;
         _time = time;
         _relay = relay;
@@ -62,6 +66,12 @@ public sealed class LobbyDirectory
                 if (!_config.TryParseCatalogHash(out var catalog)) return Fail<LobbyTicket>("svc.config.catalog", "The server catalogHash is not a hexadecimal number. Fix server-config.json.");
                 var configValidator = new HandshakeValidator(_config.ProductHash, (ushort)s.ProtocolVersion, (ushort)s.MinProtocolVersion, catalog);
                 var check = configValidator.Check(handshake);
+                if (check.IsFailure && check.Error.Code == "mp.handshake.catalog_mismatch" && IsExtraHash(handshake))
+                {
+                    // a game plugin of this product reports the hash as accepted (IGamePlugin.AcceptedCatalogHashes): the lobby (and its joiners) use exactly this hash
+                    catalog = handshake.CatalogHash;
+                    check = new HandshakeValidator(_config.ProductHash, (ushort)s.ProtocolVersion, (ushort)s.MinProtocolVersion, catalog).Check(handshake);
+                }
                 if (check.IsFailure) return Result<LobbyTicket>.Failure(check.Error);
                 if (maxPlayers < 1 || maxPlayers > _config.MaxPlayers)
                     return Fail<LobbyTicket>("svc.lobby.max_players", "maxPlayers must be between 1 and " + _config.MaxPlayers + " (the product's player limit).");
@@ -212,6 +222,14 @@ public sealed class LobbyDirectory
         Touch(entry);
         long expires = _time.GetUtcNow().ToUnixTimeSeconds() + _config.Service.LobbyTtlSeconds;
         return Result<LobbyTicket>.Success(new LobbyTicket(entry.SessionId, entry.Code, slot, token.ToString(), expires));
+    }
+
+    private bool IsExtraHash(in HandshakeRequest handshake)
+    {
+        if (_extraHashes == null || handshake.ProductId != _config.ProductHash) return false;
+        foreach (var h in _extraHashes(handshake.ProductId) ?? Array.Empty<ulong>())
+            if (h == handshake.CatalogHash) return true;
+        return false;
     }
 
     private void Touch(Entry e) => e.LastActivity = _time.GetTimestamp();

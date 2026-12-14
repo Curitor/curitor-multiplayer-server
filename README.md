@@ -1,4 +1,4 @@
-[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-25463d)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-25463d)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.5.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-25463d)](LICENSE)
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-25463d)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-25463d)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.6.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-25463d)](LICENSE)
 
 # Curitor Multiplayer Server
 
@@ -27,6 +27,10 @@ Use **Export Server Plugin…** in your Curitor product's Unity tools. Export in
 ### 2. Prepare the configuration
 
 Copy `server-config.example.json` to `server-config.json`. Apply the configuration lines printed by the exporter, including the matching product id, catalog hash and `games` settings. Game rooms are off until enabled. A service without a game plugin can still provide lobbies and the optional player services below.
+
+The lobby accepts the configured `catalogHash`. A game plugin can additionally report further accepted hashes (`IGamePlugin.AcceptedCatalogHashes`, for example one per content pack combination its game handles); a lobby then carries exactly the hash its host sent, and joiners must match it. Plugins that do not report any keep the single-hash rule.
+
+A plugin can also hold a dropped player's seat: `IGamePlugin.ReconnectWindowTicks` (default 0, no ticket). While the window runs, the client's online flow reconnects on its own with the ticket the room issued; after it the seat is free and the player must join again.
 
 ### 3. Start the service
 
@@ -110,7 +114,7 @@ Open only the topic you need. The existing commands, API routes and extension co
 
 ## About this repository
 
-- Version 0.5.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
+- Version 0.6.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
 - Delivered as a Git repository next to the package: update with `git pull`, extend it like any .NET project, run it yourself.
 - `Protocol/` holds the engine-free protocol, chat and identity sources that client and server share.
 - Chat (3a), online saves (3b) and leaderboards (3c) are included and off by default.

@@ -111,7 +111,9 @@ public static class ServiceHost
         InProcessGameAllocator gameRooms = null;
         try
         {
-        var directory = new LobbyDirectory(config, time, router, codeGenerator);
+        var gamePlugins = config.Games.Enabled ? (games ?? Array.Empty<IGamePlugin>()).ToList() : new List<IGamePlugin>();
+        var directory = new LobbyDirectory(config, time, router, codeGenerator,
+            product => gamePlugins.Where(p => ProductIds.Hash(p.ProductId) == product).SelectMany(p => p.AcceptedCatalogHashes ?? Array.Empty<ulong>()));
         var pool = allocator as StaticPoolAllocator ?? (allocator == null ? new StaticPoolAllocator(s.AllocationPool) : null);
         allocator ??= pool;
 

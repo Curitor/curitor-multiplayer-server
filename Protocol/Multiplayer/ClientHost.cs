@@ -36,16 +36,16 @@ namespace Curitor.Multiplayer
     /// </summary>
     public sealed class ClientHost
     {
-        private readonly ITransport _transport;
-        private readonly ConnectionId _server;
+        private ITransport _transport;
+        private ConnectionId _server;
         private readonly HandshakeRequest _request;
         private readonly IClientGameView _view;
         private readonly IClientPrediction _prediction;
         private readonly PacketWriter _writer = new PacketWriter();
         private readonly PacketReader _reader = new PacketReader();
         private readonly PacketReader _peek = new PacketReader();
-        private readonly byte[] _rx;
-        private readonly byte[] _tx;
+        private byte[] _rx;
+        private byte[] _tx;
         private SnapshotDecoder _decoder;
         private SnapshotBuffer[] _ring;
         private byte[] _ticket = new byte[0];
@@ -110,6 +110,19 @@ namespace Curitor.Multiplayer
             _hasLatest = false;
             _latestTick = 0;
             if (_ring != null) for (int i = 0; i < ServerWire.Ring; i++) { _ring[i].Clear(); _ring[i].Tick = 0; }
+        }
+
+        /// <summary>
+        /// Moves this host (view, prediction, ticket, ring) onto a new transport connection, for a reconnect after the old link broke. Call <see cref="BeginReconnect"/> and <see cref="SendHello"/> next.
+        /// The old transport is not touched; the caller closes it.
+        /// </summary>
+        public void Rebind(ITransport transport, ConnectionId server)
+        {
+            _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+            _server = server;
+            if (_rx.Length < transport.MaxPacketBytes) _rx = new byte[transport.MaxPacketBytes];
+            int tx = Math.Max(64, Math.Min(transport.MaxPacketBytes, 1200));
+            if (_tx.Length < tx) _tx = new byte[tx];
         }
 
         public Result SendHello()

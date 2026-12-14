@@ -34,6 +34,18 @@ public interface IGamePlugin
     /// <summary>Ticks without any packet after which a client is dropped. 0 = never.</summary>
     int IdleTimeoutTicks => 0;
 
+    /// <summary>
+    /// Further catalog hashes a lobby of this product may carry besides the configured <c>catalogHash</c> and <see cref="CatalogHash"/> (for example one per content pack combination
+    /// that the plugin's game handles). Default: none, a plugin built against an older interface behaves as before (default interface member, binary compatible).
+    /// </summary>
+    IReadOnlyCollection<ulong> AcceptedCatalogHashes => Array.Empty<ulong>();
+
+    /// <summary>
+    /// Ticks a dropped player's seat is held so the same client can resume with its reconnect ticket (see <see cref="ServerHostConfig.ReconnectWindowTicks"/>). 0 = no ticket, a drop frees the seat at once.
+    /// Default interface member: a plugin built against an older interface keeps 0. The service signs the tickets of each room with its own random key; the game must keep a seat's state while the player is away (<see cref="IServerGame.OnPlayerAway"/>).
+    /// </summary>
+    int ReconnectWindowTicks => 0;
+
     /// <summary>Starts the game of one room. <paramref name="request"/> carries the session id of the lobby.</summary>
     IServerGame Create(AllocationRequest request);
 }
@@ -83,7 +95,35 @@ public static class GamePlugins
 
     internal static ServerHostConfig HostConfig(IGamePlugin plugin, ServiceConfig config, ulong sessionNumber) =>
         new ServerHostConfig((ushort)config.Service.ProtocolVersion, (ushort)config.Service.MinProtocolVersion, plugin.TickRate, plugin.MaxClients,
-            plugin.SnapshotEveryTicks, plugin.IdleTimeoutTicks, sessionId: sessionNumber);
+            plugin.SnapshotEveryTicks, plugin.IdleTimeoutTicks, plugin.ReconnectWindowTicks, sessionId: sessionNumber);
+}
+
+/// <summary>Reconnect ticket signer of one game room: HMAC-SHA256 truncated to 16 bytes, random key per room. A ticket only works in the room that issued it and ends with it.</summary>
+internal sealed class RoomTicketSigner : ITicketSigner, IDisposable
+{
+    public const int Length = 16;
+    private readonly System.Security.Cryptography.HMACSHA256 _hmac;
+    private readonly byte[] _hash = new byte[32];
+
+    public RoomTicketSigner() => _hmac = new System.Security.Cryptography.HMACSHA256(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
+    public int SignatureLength => Length;
+
+    public void Sign(ReadOnlySpan<byte> payload, Span<byte> signature)
+    {
+        _hmac.TryComputeHash(payload, _hash, out _);
+        _hash.AsSpan(0, Length).CopyTo(signature);
+    }
+
+    public bool Verify(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> signature)
+    {
+        if (signature.Length != Length) return false;
+        Span<byte> expected = stackalloc byte[Length];
+        Sign(payload, expected);
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, signature);
+    }
+
+    public void Dispose() => _hmac.Dispose();
 }
 
 /// <summary>
@@ -104,6 +144,7 @@ public sealed class InProcessGameAllocator : IGameServerAllocator, IDisposable
         public SystemUdpSocket Socket;
         public ServerHost Host;
         public IServerGame Game;
+        public RoomTicketSigner Signer;
         public long LastTimestamp;
         /// <summary>Stopwatch timestamp of the next tick on the room's grid (anchored at its creation).</summary>
         public long NextDue;
@@ -151,6 +192,7 @@ public sealed class InProcessGameAllocator : IGameServerAllocator, IDisposable
             IServerGame game;
             ServerHost host;
             SystemUdpSocket socket = null;
+            RoomTicketSigner signer = null;
             try
             {
                 var bound = Bind();
@@ -159,18 +201,20 @@ public sealed class InProcessGameAllocator : IGameServerAllocator, IDisposable
                 game = plugin.Create(request);
                 var transport = new UdpTransport(socket, new ConnectionId(0));
                 transport.AcceptUnregisteredPeers(1);
-                host = new ServerHost(transport, game, GamePlugins.HostConfig(plugin, _config, (ulong)++_nextSession));
+                if (plugin.ReconnectWindowTicks > 0) signer = new RoomTicketSigner();
+                host = new ServerHost(transport, game, GamePlugins.HostConfig(plugin, _config, (ulong)++_nextSession), signer);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 socket?.Dispose();
+                signer?.Dispose();
                 _log?.Invoke("Game room for '" + plugin.ProductId + "' failed to start: " + e.Message);
                 return Task.FromResult(Result<GameServerAllocation>.Failure(GameFailed, "The game '" + plugin.ProductId + "' could not start a room: " + e.Message));
             }
             string id = "room-" + Guid.NewGuid().ToString("N").Substring(0, 12);
             long created = Stopwatch.GetTimestamp();
             long step = Math.Max(1, Stopwatch.Frequency / Math.Max(1, plugin.TickRate));
-            _rooms[id] = new Room { Id = id, Port = socket.Port, Socket = socket, Host = host, Game = game, LastTimestamp = created, Step = step, NextDue = created + step };
+            _rooms[id] = new Room { Id = id, Port = socket.Port, Socket = socket, Host = host, Game = game, Signer = signer, LastTimestamp = created, Step = step, NextDue = created + step };
             RaiseTimerResolution();
             EnsureThread();
             _hasRooms.Set();
@@ -237,6 +281,7 @@ public sealed class InProcessGameAllocator : IGameServerAllocator, IDisposable
         room.Faulted = true;
         room.Socket.Dispose();
         (room.Game as IDisposable)?.Dispose();
+        room.Signer?.Dispose();
     }
 
     private Result<SystemUdpSocket> Bind()
