@@ -5,7 +5,9 @@ namespace Curitor.SessionService;
 
 public sealed record LobbyTicket(string SessionId, string JoinCode, int Slot, string RelayToken, long ExpiresAtUnix);
 
-public sealed record LobbyMemberState(string SessionId, int Slot, int PlayerCount, int MaxPlayers);
+public sealed record LobbyPlayer(int Slot, string Name);
+
+public sealed record LobbyMemberState(string SessionId, int Slot, int PlayerCount, int MaxPlayers, IReadOnlyList<LobbyPlayer> Players);
 
 public sealed record LobbySummary(string SessionId, string Name, string JoinCode, int PlayerCount, int MaxPlayers, uint ProductId);
 
@@ -24,6 +26,7 @@ public sealed class LobbyDirectory
         public Lobby Lobby;
         public HandshakeValidator Validator;
         public readonly Dictionary<RelayToken, int> Members = new();
+        public readonly Dictionary<int, string> Names = new();
         public long LastActivity;
     }
 
@@ -54,7 +57,7 @@ public sealed class LobbyDirectory
 
     public int PlayerCount { get { lock (_gate) return _byId.Values.Sum(e => e.Lobby.PlayerCount); } }
 
-    public Result<LobbyTicket> Create(string name, int maxPlayers, bool isPrivate, in HandshakeRequest handshake)
+    public Result<LobbyTicket> Create(string name, int maxPlayers, bool isPrivate, in HandshakeRequest handshake, string displayName = null)
     {
         var closed = new List<string>();
         try
@@ -97,13 +100,13 @@ public sealed class LobbyDirectory
                 };
                 _byId[entry.SessionId] = entry;
                 _byCode[code] = entry;
-                return AddMember(entry);
+                return AddMember(entry, displayName);
             }
         }
         finally { Raise(closed); }
     }
 
-    public Result<LobbyTicket> Join(string joinCode, in HandshakeRequest handshake)
+    public Result<LobbyTicket> Join(string joinCode, in HandshakeRequest handshake, string displayName = null)
     {
         var closed = new List<string>();
         try
@@ -115,7 +118,7 @@ public sealed class LobbyDirectory
                     return Fail<LobbyTicket>("svc.lobby.code_unknown", "The join code is unknown or has expired. Ask the host for a fresh code.");
                 var check = entry.Validator.Check(handshake);
                 if (check.IsFailure) return Result<LobbyTicket>.Failure(check.Error);
-                return AddMember(entry);
+                return AddMember(entry, displayName);
             }
         }
         finally { Raise(closed); }
@@ -135,6 +138,7 @@ public sealed class LobbyDirectory
                 if (slot == 0) { Close(entry, closed); return Result.Success(); }
                 entry.Lobby.Execute(LobbyCommand.Leave(PlayerId.FromSlot(slot)), 0);
                 entry.Members.Remove(token);
+                entry.Names.Remove(slot);
                 _relay.RemoveMember(token);
                 return Result.Success();
             }
@@ -157,7 +161,8 @@ public sealed class LobbyDirectory
                 if (!_byId.TryGetValue(sessionId ?? string.Empty, out var entry) || !RelayToken.TryParse(relayToken, out var token) || !entry.Members.TryGetValue(token, out int slot))
                     return Result<LobbyMemberState>.Failure("svc.lobby.not_member", "The session or relay token is unknown. The lobby may have closed or expired.");
                 Touch(entry);
-                return Result<LobbyMemberState>.Success(new LobbyMemberState(entry.SessionId, slot, entry.Lobby.PlayerCount, entry.Lobby.Config.MaxPlayers));
+                return Result<LobbyMemberState>.Success(new LobbyMemberState(entry.SessionId, slot, entry.Lobby.PlayerCount, entry.Lobby.Config.MaxPlayers,
+                    entry.Members.Values.OrderBy(s => s).Select(s => new LobbyPlayer(s, entry.Names.TryGetValue(s, out var n) ? n : DefaultName(s))).ToList()));
             }
         }
         finally { Raise(closed); }
@@ -205,7 +210,22 @@ public sealed class LobbyDirectory
         Raise(closed);
     }
 
-    private Result<LobbyTicket> AddMember(Entry entry)
+    public const int MaxNameLength = 24;
+
+    /// <summary>Trims, removes control characters and cuts to <see cref="MaxNameLength"/>; empty or missing becomes "Player n" (n = slot + 1).</summary>
+    public static string SanitizeName(string name, int slot)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in name ?? string.Empty)
+            if (!char.IsControl(c)) sb.Append(c);
+        string s = sb.ToString().Trim();
+        if (s.Length > MaxNameLength) s = s.Substring(0, MaxNameLength).TrimEnd();
+        return s.Length == 0 ? DefaultName(slot) : s;
+    }
+
+    private static string DefaultName(int slot) => "Player " + (slot + 1);
+
+    private Result<LobbyTicket> AddMember(Entry entry, string displayName = null)
     {
         int slot = -1;
         for (int i = 0; i < _config.MaxPlayers && i < PlayerId.MaxPlayers; i++)
@@ -218,6 +238,7 @@ public sealed class LobbyDirectory
         }
         var token = RelayToken.Create();
         entry.Members[token] = slot;
+        entry.Names[slot] = SanitizeName(displayName, slot);
         _relay.AddMember(entry.SessionId, slot, token);
         Touch(entry);
         long expires = _time.GetUtcNow().ToUnixTimeSeconds() + _config.Service.LobbyTtlSeconds;

@@ -1,4 +1,4 @@
-[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-25463d)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-25463d)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.6.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-25463d)](LICENSE)
+[![Overview](https://img.shields.io/badge/overview-GitHub%20Pages-25463d)](https://curitor.github.io/curitor-multiplayer-server/) [![Installation](https://img.shields.io/badge/install-3%20steps-25463d)](https://curitor.github.io/curitor-multiplayer-server/#install) [![Version](https://img.shields.io/badge/version-0.7.0-555555)](https://github.com/Curitor/curitor-multiplayer-server/tags) [![License: MIT](https://img.shields.io/badge/license-MIT-25463d)](LICENSE)
 
 # Curitor Multiplayer Server
 
@@ -114,7 +114,7 @@ Open only the topic you need. The existing commands, API routes and extension co
 
 ## About this repository
 
-- Version 0.6.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
+- Version 0.7.0, the same as the Curitor multiplayer module in the Unity package; tags carry the package version, so use the tag that matches your game.
 - Delivered as a Git repository next to the package: update with `git pull`, extend it like any .NET project, run it yourself.
 - `Protocol/` holds the engine-free protocol, chat and identity sources that client and server share.
 - Chat (3a), online saves (3b) and leaderboards (3c) are included and off by default.
@@ -227,13 +227,15 @@ Hosting settings (ports, relay address, join code length, lobby lifetime, game s
 | Call | Purpose |
 | --- | --- |
 | `GET /health` | Liveness, for health checks and load balancers |
-| `POST /lobbies` | Create a lobby. Body: `name`, `maxPlayers`, `isPrivate`, `handshake`. Returns `sessionId`, `joinCode`, `slot`, `relayToken`, `relay` (host and port) |
-| `POST /lobbies/join` | Join by `joinCode` with a `handshake`. Refused with the reason when product, protocol range or catalog differ, or the lobby is full |
+| `POST /lobbies` | Create a lobby. Body: `name`, `maxPlayers`, `isPrivate`, `handshake`, optional `displayName` (player name, see below). Returns `sessionId`, `joinCode`, `slot`, `relayToken`, `relay` (host and port) |
+| `POST /lobbies/join` | Join by `joinCode` with a `handshake` and an optional `displayName`. Refused with the reason when product, protocol range or catalog differ, or the lobby is full |
 | `POST /lobbies/{sessionId}/leave` | Leave with the `relayToken`. When the host leaves, the lobby closes |
 | `GET /lobbies` | Public lobbies of this product |
-| `GET /lobbies/{sessionId}` | What a member of the lobby may know, so that guests learn where the game is without being pushed to. Header `X-Relay-Token`. Returns `sessionId`, `slot` (the own seat), `playerCount`, `maxPlayers` and `allocation`: `null` until the host has asked for a game server, then `{ allocationId, host, port, options }` (the host's options as sent). Counts as activity, so a lobby whose members keep asking does not expire. `404 svc.lobby.not_member` when the lobby has closed or expired |
+| `GET /lobbies/{sessionId}` | What a member of the lobby may know, so that guests learn where the game is without being pushed to. Header `X-Relay-Token`. Returns `sessionId`, `slot` (the own seat), `playerCount`, `maxPlayers`, `players` (`[{ slot, name }]`, see below) and `allocation`: `null` until the host has asked for a game server, then `{ allocationId, host, port, options }` (the host's options as sent). Counts as activity, so a lobby whose members keep asking does not expire. `404 svc.lobby.not_member` when the lobby has closed or expired |
 | `POST /allocations` | The host asks for a game server: a room hosted by the service itself when a game plugin serves the product (section 4a), otherwise a dedicated server from the pool. Body: `sessionId`, `relayToken`, optional `options` (text, at most 256 characters, `key=value;key=value` by convention, passed to the game plugin, for example the track) |
 | `GET /metrics` | Players, lobbies, relay bytes, dropped packets by reason |
+
+Player names (optional, since 0.7.0): `displayName` is trimmed, stripped of control characters and cut to 24 characters; empty or missing becomes `Player n` (n = slot + 1). The name is shown to the other members only through `players` of `GET /lobbies/{sessionId}` and is dropped when the player leaves. Clients that send no name (all products before the lobby names) keep working unchanged; a client that talks to an older server simply gets no `players` and shows no names.
 
 Errors have the shape `{ "error": { "code": "...", "message": "..." } }`; the message names the fix.
 

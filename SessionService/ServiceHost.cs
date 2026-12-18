@@ -38,12 +38,16 @@ public sealed class CreateLobbyDto
     public int MaxPlayers { get; set; }
     public bool IsPrivate { get; set; }
     public HandshakeDto Handshake { get; set; }
+    /// <summary>Optional name shown to the other players of the lobby; sanitized by the server (see <see cref="LobbyDirectory.SanitizeName"/>).</summary>
+    public string DisplayName { get; set; }
 }
 
 public sealed class JoinLobbyDto
 {
     public string JoinCode { get; set; }
     public HandshakeDto Handshake { get; set; }
+    /// <summary>Optional, see <see cref="CreateLobbyDto.DisplayName"/>.</summary>
+    public string DisplayName { get; set; }
 }
 
 public sealed class LeaveDto
@@ -188,14 +192,14 @@ public static class ServiceHost
         app.MapPost("/lobbies", (CreateLobbyDto body) =>
         {
             if (body?.Handshake == null || !body.Handshake.TryToRequest(out var hs)) return BadRequest("svc.request.handshake", "The handshake needs productId, protocolVersion and a hexadecimal catalogHash.");
-            var r = directory.Create(body.Name, body.MaxPlayers, body.IsPrivate, hs);
+            var r = directory.Create(body.Name, body.MaxPlayers, body.IsPrivate, hs, body.DisplayName);
             return r.IsSuccess ? Results.Json(Ticket(r.Value, config, relay)) : Reject(r.Error);
         });
 
         app.MapPost("/lobbies/join", (JoinLobbyDto body) =>
         {
             if (body?.Handshake == null || !body.Handshake.TryToRequest(out var hs)) return BadRequest("svc.request.handshake", "The handshake needs productId, protocolVersion and a hexadecimal catalogHash.");
-            var r = directory.Join(body.JoinCode, hs);
+            var r = directory.Join(body.JoinCode, hs, body.DisplayName);
             return r.IsSuccess ? Results.Json(Ticket(r.Value, config, relay)) : Reject(r.Error);
         });
 
@@ -238,6 +242,7 @@ public static class ServiceHost
                 slot = m.Slot,
                 playerCount = m.PlayerCount,
                 maxPlayers = m.MaxPlayers,
+                players = m.Players.Select(p => new { slot = p.Slot, name = p.Name }).ToArray(),
                 allocation = a == null ? null : (object)new { allocationId = a.AllocationId, host = a.Host, port = a.Port, options }
             });
         });
